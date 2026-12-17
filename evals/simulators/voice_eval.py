@@ -8,6 +8,7 @@ from statistics import quantiles
 
 from apps.voice_worker.worker import LATENCY_TARGETS_MS, process_voice_utterance
 from core.db.session import get_db_context, init_db
+from evals.fixtures import shopper_id
 
 VOICE_SCENARIOS = [
     ("Show white sneakers under 3000 rupees", 0.94, "en-IN"),
@@ -28,11 +29,12 @@ async def run_voice_eval() -> dict:
     asr_low_conf_handled = False
 
     async with get_db_context(tenant_id="demo-store") as session:
+        customer = await shopper_id(session)
         for idx, (utterance, conf, lang) in enumerate(VOICE_SCENARIOS):
             res = await process_voice_utterance(
                 session,
                 tenant_id="demo-store",
-                user_id=4,
+                user_id=customer,
                 conversation_id=7000 + idx,
                 transcript=utterance,
                 asr_confidence=conf,
@@ -48,7 +50,7 @@ async def run_voice_eval() -> dict:
         barge_res = await process_voice_utterance(
             session,
             tenant_id="demo-store",
-            user_id=4,
+            user_id=customer,
             conversation_id=7099,
             transcript="Show white sneakers under 3000",
             asr_confidence=0.95,
@@ -75,4 +77,6 @@ async def run_voice_eval() -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(asyncio.run(run_voice_eval()), indent=2))
+    from evals.fixtures import offline_run
+
+    print(json.dumps(asyncio.run(offline_run(run_voice_eval)), indent=2))

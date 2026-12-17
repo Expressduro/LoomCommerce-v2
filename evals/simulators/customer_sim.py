@@ -6,6 +6,7 @@ import asyncio
 
 from core.db.session import get_db_context, init_db
 from core.orchestrator import AgentOrchestrator
+from evals.fixtures import shopper_id
 
 PERSONAS = [
     {
@@ -36,6 +37,7 @@ async def run_customer_simulations() -> list[dict]:
     orch = AgentOrchestrator()
     reports: list[dict] = []
     async with get_db_context(tenant_id="demo-store") as session:
+        customer = await shopper_id(session)
         for idx, persona in enumerate(PERSONAS):
             conv_id = 8000 + idx
             turn_logs = []
@@ -43,7 +45,7 @@ async def run_customer_simulations() -> list[dict]:
                 out = await orch.run_turn(
                     session,
                     tenant_id="demo-store",
-                    user_id=4,
+                    user_id=customer,
                     conversation_id=conv_id,
                     user_text=text,
                     channel="chat",
@@ -59,4 +61,8 @@ async def run_customer_simulations() -> list[dict]:
 if __name__ == "__main__":
     import json
 
-    print(json.dumps(asyncio.run(run_customer_simulations()), indent=2, ensure_ascii=False))
+    from evals.fixtures import offline_run
+
+    print(
+        json.dumps(asyncio.run(offline_run(run_customer_simulations)), indent=2, ensure_ascii=False)
+    )

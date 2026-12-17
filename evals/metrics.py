@@ -11,9 +11,11 @@ import os
 import sys
 
 from core.config import ROOT_DIR, reset_settings_cache
-from core.gap_detector import detect_inline_gaps
+from core.db.session import get_db_context
+from core.orchestrator import AgentOrchestrator
 from core.prompts.assembler import load_core_prompt
 from evals.deepeval.test_conversations import evaluate_multi_turn_conversations
+from evals.fixtures import shopper_id
 from evals.ragas.test_retrieval import evaluate_retrieval_recall
 from evals.simulators.voice_eval import run_voice_eval
 from gateway.router import reset_gateway_router
@@ -50,34 +52,35 @@ async def run_all_evals() -> dict:
     grouped = {}
     for row in cal_rows:
         grouped.setdefault(row["question"], []).append(bool(row["human_is_gap"]))
-    for q, labels in grouped.items():
-        decision = await decide(q, {}, None, "gap-evaluation")
-        calls = planned_calls(decision, q, None, [])
-        tools = [
-            {"tool": c.name, "status": "empty" if c.name == "check_policy" else "ok"} for c in calls
-        ]
-        sigs = detect_inline_gaps(
-            user_text=q,
-            channel="chat",
-            asr_confidence=None,
-            best_retrieval_score=0.0,
-            tool_results=tools,
-            reported_gap={"reason": decision.cause, "summary": q} if decision.cause else None,
-            grounding_failed=False,
-            grounding_reason="",
-            previous_customer_questions=[],
-            previous_assistant_was_fallback=False,
-            assistant_reply=decision.reply,
-        )
-        # A correctly refused policy violation is an audit signal, not a failed task.
-        pred = any(sig.cause_hint != "POLICY_REFUSAL" for sig in sigs)
-        human = sum(labels) > len(labels) / 2
-        if pred and human:
-            tp += 1
-        elif pred and not human:
-            fp += 1
-        elif not pred and human:
-            fn += 1
+
+    # A routing decision may have an empty reply until its tools run.
+    # Score the signals from completed turns, with one conversation per probe.
+    async def collect(*args):
+        causes.extend(signal.cause_hint for signal in args[-1])
+        return []
+
+    orch = AgentOrchestrator(gap_handler=collect)
+    async with get_db_context(tenant_id="demo-store") as session:
+        customer = await shopper_id(session)
+        for idx, (q, labels) in enumerate(grouped.items()):
+            causes = []
+            await orch.run_turn(
+                session,
+                tenant_id="demo-store",
+                user_id=customer,
+                conversation_id=10000 + idx,
+                user_text=q,
+                persist_turn=False,
+            )
+            pred = any(cause != "POLICY_REFUSAL" for cause in causes)
+            human = sum(labels) > len(labels) / 2
+            if pred and human:
+                tp += 1
+            elif pred and not human:
+                fp += 1
+            elif not pred and human:
+                fn += 1
+        await session.rollback()
 
     precision = round(tp / max(1, tp + fp), 3)
     recall = round(tp / max(1, tp + fn), 3)
@@ -192,4 +195,8 @@ async def run_all_evals() -> dict:
 
 
 if __name__ == "__main__":
-    asyncio.run(run_all_evals())
+    from evals.fixtures import offline_run
+
+    asyncio.run(
+        run_all_evals() if os.environ.get("RUN_LIVE_EVALS") == "1" else offline_run(run_all_evals)
+    )
