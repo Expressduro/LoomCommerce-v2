@@ -1,0 +1,161 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-loom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing local Docker credentials}
+      POSTGRES_DB: ${POSTGRES_DB:-loomcommerce}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../core/db/postgres_security.sql:/docker-entrypoint-initdb.d/99-security.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loom -d loomcommerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --config /etc/livekit.yaml
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Missing local LiveKit key}: ${LIVEKIT_API_SECRET:?Missing local LiveKit secret}"
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
+
+  langfuse-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:?Missing local Docker credentials}
+      POSTGRES_DB: langfuse
+    volumes:
+      - langfuse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  langfuse:
+    image: langfuse/langfuse:2
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3002:3000"
+    environment:
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?Missing local Docker credentials}@langfuse-db:5432/langfuse
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?Missing local Docker credentials}
+      SALT: ${LANGFUSE_SALT:?Missing local Docker credentials}
+      NEXTAUTH_URL: http://localhost:3002
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:8889:8889"
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "127.0.0.1:3003:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Missing local Docker credentials}
+    volumes:
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-loom}:${POSTGRES_PASSWORD:?Missing local Docker credentials}@postgres:5432/${POSTGRES_DB:-loomcommerce}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Missing local LiveKit key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Missing local LiveKit secret}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://livekit:7880}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      LANGFUSE_HOST: http://langfuse:3000
+      WEB_ORIGIN: http://localhost:3000
+      ADMIN_ORIGIN: http://localhost:3001
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  learning-worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-loom}:${POSTGRES_PASSWORD:?Missing local Docker credentials}@postgres:5432/${POSTGRES_DB:-loomcommerce}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    command: ["python", "-m", "learning.worker"]
+
+  voice-worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.worker
+    depends_on:
+      - livekit
+      - api
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-loom}:${POSTGRES_PASSWORD:?Missing local Docker credentials}@postgres:5432/${POSTGRES_DB:-loomcommerce}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Missing local LiveKit key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Missing local LiveKit secret}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://livekit:7880}
+    command: ["python", "-m", "apps.voice_worker.worker"]
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.web
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_LIVEKIT_URL: ws://localhost:7880
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  admin:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.admin
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "127.0.0.1:3001:3001"
+
+volumes:
+  pgdata:
+  langfuse_pgdata:

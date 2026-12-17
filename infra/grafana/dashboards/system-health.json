@@ -1,0 +1,9 @@
+{
+  "title": "LoomCommerce System Health",
+  "panels": [
+    {"id": 1, "title": "Chat First Token Latency (p50/p95)", "type": "timeseries"},
+    {"id": 2, "title": "Voice EOS to First Audio (p50/p95)", "type": "timeseries"},
+    {"id": 3, "title": "Provider 429 & Circuit Breaker Events", "type": "stat"},
+    {"id": 4, "title": "Grounded Answer Rate vs Fallback Rate", "type": "gauge"}
+  ]
+}

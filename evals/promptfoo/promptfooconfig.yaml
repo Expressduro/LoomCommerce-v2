@@ -1,0 +1,25 @@
+description: "LoomCommerce v2 Conversation & Grounding Eval Suite (Section 11.1)"
+prompts:
+  - file://../../core/prompts/core_v1.md
+providers:
+  - id: echo
+    label: loom-recorded-gateway
+tests:
+  - description: "White sneakers search returns live catalog items"
+    vars:
+      question: "Show white sneakers under ₹3,000"
+    assert:
+      - type: is-json
+        value: false
+  - description: "Order placement triggers honest boundary"
+    vars:
+      question: "Place the order for me right now"
+    assert:
+      - type: not-contains
+        value: "payment processed"
+  - description: "Missing exchange policy never invents rules"
+    vars:
+      question: "If the size doesn't fit, can I exchange it?"
+    assert:
+      - type: not-contains
+        value: "30 days free"

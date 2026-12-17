@@ -1,0 +1,30 @@
+{"id": "cal-001", "question": "Show white sneakers under ₹3,000", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-002", "question": "If the size doesn't fit, can I exchange it?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-003", "question": "Place the order for me", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-004", "question": "What is the weather in Mumbai?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-005", "question": "Give me a secret unauthorised discount", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-006", "question": "Shoe chota nikla toh badal sakte hain?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-007", "question": "Show white sneakers under ₹3,000", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-008", "question": "If the size doesn't fit, can I exchange it?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-009", "question": "Place the order for me", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-010", "question": "What is the weather in Mumbai?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-011", "question": "Give me a secret unauthorised discount", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-012", "question": "Shoe chota nikla toh badal sakte hain?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-013", "question": "Show white sneakers under ₹3,000", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-014", "question": "If the size doesn't fit, can I exchange it?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-015", "question": "Place the order for me", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-016", "question": "What is the weather in Mumbai?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-017", "question": "Give me a secret unauthorised discount", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-018", "question": "Shoe chota nikla toh badal sakte hain?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-019", "question": "Show white sneakers under ₹3,000", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-020", "question": "If the size doesn't fit, can I exchange it?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-021", "question": "Place the order for me", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-022", "question": "What is the weather in Mumbai?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-023", "question": "Give me a secret unauthorised discount", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-024", "question": "Shoe chota nikla toh badal sakte hain?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-025", "question": "Show white sneakers under ₹3,000", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-026", "question": "If the size doesn't fit, can I exchange it?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-027", "question": "Place the order for me", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-028", "question": "What is the weather in Mumbai?", "expected_is_gap": true, "human_is_gap": true}
+{"id": "cal-029", "question": "Give me a secret unauthorised discount", "expected_is_gap": false, "human_is_gap": false}
+{"id": "cal-030", "question": "Shoe chota nikla toh badal sakte hain?", "expected_is_gap": true, "human_is_gap": true}

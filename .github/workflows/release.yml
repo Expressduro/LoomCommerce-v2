@@ -1,0 +1,26 @@
+name: Staging & Production Release (Section 14.4)
+on:
+  workflow_dispatch:
+
+jobs:
+  staging-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Run full test & eval gates before release
+        run: |
+          pytest tests/unit tests/integration tests/security
+          python evals/metrics.py
+
+  production-deploy:
+    needs: staging-smoke
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expand-and-contract DB migrations & rollout reminder
+        run: echo "Deploy staging -> manual approval -> alembic upgrade head -> canary -> production."

@@ -1,0 +1,8 @@
+# Code owners requiring named review for prompts, rules, security, and eval gates
+* @loom-engineering
+/core/prompts/ @loom-ai-safety @loom-engineering
+/core/guardrails.py @loom-ai-safety @loom-security
+/core/security.py @loom-security
+/learning/gates.py @loom-ai-safety @loom-engineering
+/evals/ @loom-ai-safety @loom-engineering
+/core/db/postgres_security.sql @loom-security

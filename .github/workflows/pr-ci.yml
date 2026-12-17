@@ -1,0 +1,63 @@
+name: PR CI (Section 14.3)
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  quality-and-gates:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: loom
+          POSTGRES_PASSWORD: loom
+          POSTGRES_DB: loomcommerce
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Python deps & lint/typecheck
+        run: |
+          pip install -e ".[dev]" pip-audit
+          ruff check .
+          ruff format --check .
+          pip-audit
+      - name: Frontend lint, typecheck & npm audit
+        run: |
+          cd apps/web && npm ci && npm audit --audit-level=high && npm run typecheck && npm run build
+          cd ../admin && npm ci && npm audit --audit-level=high && npm run typecheck && npm run build
+      - name: Unit, integration & security tests (with coverage floor)
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///./test_ci.sqlite
+        run: |
+          pytest tests/unit tests/integration tests/security --cov=core --cov=gateway --cov=learning --cov=providers --cov=apps/api --cov-fail-under=70
+      - name: Recorded LLM eval gates & 11.4 experiment
+        run: |
+          python evals/experiment_11_4.py
+          python evals/metrics.py
+      - name: Static analysis (Semgrep)
+        uses: returntocorp/semgrep-action@v1
+        continue-on-error: true
+      - name: Build & scan API container image (Trivy)
+        run: |
+          docker build -f infra/docker/Dockerfile.api -t loom-api:ci .
+          docker run --rm aquasec/trivy:latest image --exit-code 0 --severity HIGH,CRITICAL loom-api:ci

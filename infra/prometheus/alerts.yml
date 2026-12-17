@@ -1,0 +1,31 @@
+groups:
+  - name: loom_slos
+    rules:
+      - alert: HighProvider429Rate
+        expr: rate(loom_provider_429_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Provider HTTP 429 rate above threshold"
+      - alert: GapRateSpike
+        expr: rate(loom_gap_events_total[15m]) > 0.30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Customer gap-event rate spike detected"
+      - alert: ChatLatencyRegression
+        expr: histogram_quantile(0.95, rate(loom_turn_latency_ms_bucket{channel="chat"}[10m])) > 1500
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Chat p95 latency exceeded 1.5s SLO"
+      - alert: UnusualHighRiskPublishVolume
+        expr: increase(loom_high_risk_publishes_total[1h]) > 5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Unusual high-risk knowledge publish volume"

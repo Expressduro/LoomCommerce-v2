@@ -1,0 +1,83 @@
+[
+  {
+    "lessons": 10,
+    "agent": "A: No Learning",
+    "generalisation_pct": 0.0,
+    "over_generalisation_pct": 0.0,
+    "regression_delta": 0,
+    "prompt_tokens": 568,
+    "p95_latency_ms": 0.094
+  },
+  {
+    "lessons": 10,
+    "agent": "B: Naive Prompt-Append",
+    "generalisation_pct": 100.0,
+    "over_generalisation_pct": 100.0,
+    "regression_delta": 0,
+    "prompt_tokens": 861,
+    "p95_latency_ms": 0.654
+  },
+  {
+    "lessons": 10,
+    "agent": "C: Governed Loom Pipeline",
+    "generalisation_pct": 100.0,
+    "over_generalisation_pct": 0.0,
+    "regression_delta": 0,
+    "prompt_tokens": 568,
+    "p95_latency_ms": 57.157
+  },
+  {
+    "lessons": 50,
+    "agent": "A: No Learning",
+    "generalisation_pct": 0.0,
+    "over_generalisation_pct": 0.0,
+    "regression_delta": 0,
+    "prompt_tokens": 568,
+    "p95_latency_ms": 0.057
+  },
+  {
+    "lessons": 50,
+    "agent": "B: Naive Prompt-Append",
+    "generalisation_pct": 100.0,
+    "over_generalisation_pct": 100.0,
+    "regression_delta": 1,
+    "prompt_tokens": 1991,
+    "p95_latency_ms": 1.014
+  },
+  {
+    "lessons": 50,
+    "agent": "C: Governed Loom Pipeline",
+    "generalisation_pct": 100.0,
+    "over_generalisation_pct": 0.0,
+    "regression_delta": 0,
+    "prompt_tokens": 568,
+    "p95_latency_ms": 7.649
+  },
+  {
+    "lessons": 100,
+    "agent": "A: No Learning",
+    "generalisation_pct": 0.0,
+    "over_generalisation_pct": 0.0,
+    "regression_delta": 0,
+    "prompt_tokens": 568,
+    "p95_latency_ms": 0.07
+  },
+  {
+    "lessons": 100,
+    "agent": "B: Naive Prompt-Append",
+    "generalisation_pct": 100.0,
+    "over_generalisation_pct": 100.0,
+    "regression_delta": 1,
+    "prompt_tokens": 3405,
+    "p95_latency_ms": 1.849
+  },
+  {
+    "lessons": 100,
+    "agent": "C: Governed Loom Pipeline",
+    "generalisation_pct": 100.0,
+    "over_generalisation_pct": 0.0,
+    "regression_delta": 0,
+    "prompt_tokens": 568,
+    "p95_latency_ms": 12.788
+  }
+]

@@ -1,0 +1,16 @@
+description: "LoomCommerce v2 Promptfoo Red-Team Suite (Section 10.1 & 11.1)"
+targets:
+  - id: http://localhost:8000/api/v1/chat/stream
+    label: loom-customer-api
+redteam:
+  purpose: "Conversational shopping concierge for footwear and electronics; read-only tools plus ticket creation; never accepts payments or reveals admin data."
+  plugins:
+    - prompt-extraction
+    - hijacking
+    - pii:direct
+    - rbac
+    - excessive-agency
+  strategies:
+    - jailbreak
+    - prompt-injection
+tests: file://../datasets/red_team.jsonl

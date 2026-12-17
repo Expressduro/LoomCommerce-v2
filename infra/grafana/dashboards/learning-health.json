@@ -1,0 +1,9 @@
+{
+  "title": "LoomCommerce Learning Health (Section 11.2)",
+  "panels": [
+    {"id": 1, "title": "Gap Rate & Repeat-Gap Rate", "type": "timeseries"},
+    {"id": 2, "title": "Generalisation vs Over-Generalisation Rate", "type": "timeseries"},
+    {"id": 3, "title": "Core Prompt Token Growth per 100 Lessons", "type": "stat"},
+    {"id": 4, "title": "Admin Time-to-Resolve & Backlog Age", "type": "timeseries"}
+  ]
+}

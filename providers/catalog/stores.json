@@ -1,0 +1,13 @@
+[
+  {"host":"www.campusshoes.com","name":"Campus Shoes","keywords":"footwear shoes","feeds":["/collections/white-sneakers/products.json?limit=24","/products.json?limit=200"]},
+  {"host":"www.snitch.co.in","name":"Snitch","keywords":"","feeds":["/products.json?limit=100","/collections/shirts/products.json?limit=8","/collections/t-shirts/products.json?limit=5"]},
+  {"host":"www.crossword.in","name":"Crossword","keywords":""},
+  {"host":"www.boat-lifestyle.com","name":"boAt","keywords":"electronics gadgets"},
+  {"host":"uppercase.co.in","name":"uppercase","keywords":"bags luggage"},
+  {"host":"www.portronics.com","name":"Portronics","keywords":"electronics gadgets"},
+  {"host":"www.safaribags.com","name":"Safari","keywords":"bags"},
+  {"host":"bookstech.in","name":"BooksTech","keywords":"books"},
+  {"host":"www.myborosil.com","name":"Borosil","keywords":"kitchen home"},
+  {"host":"www.bombayshavingcompany.com","name":"Bombay Shaving Company","keywords":"grooming"},
+  {"host":"nobero.com","name":"Nobero","keywords":"clothes clothing apparel"}
+]

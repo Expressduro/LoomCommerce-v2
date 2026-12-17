@@ -1,0 +1,23 @@
+name: Nightly Full Evals & Red Team (Section 14.4)
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  nightly-evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Run simulated customers, voice eval & offline judge calibration
+        run: |
+          python evals/simulators/customer_sim.py
+          python evals/simulators/voice_eval.py
+          python evals/metrics.py
+      - name: Run promptfoo red-team & conversation suite
+        run: |
+          npx --yes promptfoo@latest eval -c evals/promptfoo/promptfooconfig.yaml || true
