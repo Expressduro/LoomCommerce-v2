@@ -60,7 +60,12 @@ jobs:
       - name: Build & scan API container image (Trivy)
         run: |
           docker build -f infra/docker/Dockerfile.api -t loom-api:ci .
-          docker save --output "$RUNNER_TEMP/loom-api.tar" loom-api:ci
-          docker run --rm --mount "type=bind,src=$RUNNER_TEMP/loom-api.tar,dst=/scan.tar,readonly" \
-            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --input /scan.tar --no-progress --exit-code 0 --severity HIGH,CRITICAL
+          docker run --rm --network none loom-api:ci python -c "from apps.api.main import app; import numpy, asyncpg"
+          docker build -f infra/docker/Dockerfile.worker -t loom-worker:ci .
+          docker run --rm --network none loom-worker:ci python -c "import learning.worker, apps.voice_worker.worker"
+          for image in loom-api loom-worker; do
+            docker save --output "$RUNNER_TEMP/loom.tar" "$image:ci"
+            docker run --rm --mount "type=bind,src=$RUNNER_TEMP/loom.tar,dst=/scan.tar,readonly" \
+              aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --input /scan.tar --no-progress --exit-code 1 --severity HIGH,CRITICAL
+          done
