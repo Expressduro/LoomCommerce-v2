@@ -60,4 +60,7 @@ jobs:
       - name: Build & scan API container image (Trivy)
         run: |
           docker build -f infra/docker/Dockerfile.api -t loom-api:ci .
-          docker run --rm aquasec/trivy:latest image --exit-code 0 --severity HIGH,CRITICAL loom-api:ci
+          docker save --output "$RUNNER_TEMP/loom-api.tar" loom-api:ci
+          docker run --rm --mount "type=bind,src=$RUNNER_TEMP/loom-api.tar,dst=/scan.tar,readonly" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /scan.tar --no-progress --exit-code 0 --severity HIGH,CRITICAL
