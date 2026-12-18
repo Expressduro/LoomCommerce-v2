@@ -185,21 +185,19 @@ def test_learning_journey_two_origins_end_to_end():
             admin_page.locator("details[open]").get_by_text("Show white sneakers", exact=False)
         ).to_be_visible()
         admin_page.get_by_text("Recent conversation", exact=False).click()
-        admin_page.get_by_label("Approved Answer (never quote live price or stock)").fill(
+        admin_page.get_by_label("Answer for shoppers").fill(
             "Campus Shoes arranges pickup for exchanges. Keep the shoes unused with tags, original packaging and invoice. Confirm any pickup fee with the seller."
             if real
             else f"Size exchanges are accepted within 14 days of delivery; pickup is free for {expected_seller_phrase}."
         )
         with admin_page.expect_response("**/api/admin/v1/clusters/*/resolve") as created:
-            admin_page.get_by_role(
-                "button", name="Extract Lesson & Preview 6 Release Gates"
-            ).click()
+            admin_page.get_by_role("button", name="Check answer").click()
         assert created.value.ok
         lesson_id = created.value.json()["knowledge_entry_id"]
-        expect(admin_page.get_by_text("ALL 6 GATES PASSED")).to_be_visible(timeout=15000)
+        expect(admin_page.get_by_text("All checks passed")).to_be_visible(timeout=15000)
         if folder:
             admin_page.screenshot(path=folder + "/Review.png", full_page=True)
-        admin_page.get_by_role("button", name="3. Publish Active").click()
+        admin_page.get_by_role("button", name="Publish answer").click()
 
         expect(admin_page.get_by_text("is now ACTIVE", exact=False)).to_be_visible()
         # 3. Customer asks in Hinglish and gets verified policy answer (window + pickup fee + citation)
@@ -425,12 +423,12 @@ def test_live_admin_routing():
         staff.get_by_text(question, exact=True).first.locator("..").get_by_role(
             "button", name="Inspect & Resolve"
         ).click()
-        staff.get_by_label("Approved Answer (never quote live price or stock)").fill(
+        staff.get_by_label("Answer for shoppers").fill(
             "I can help compare storefront software for your shop. Which features do you need?"
         )
-        staff.get_by_role("button", name="Extract Lesson & Preview 6 Release Gates").click()
-        expect(staff.get_by_text("ALL 6 GATES PASSED")).to_be_visible(timeout=15000)
-        staff.get_by_role("button", name="3. Publish Active").click()
+        staff.get_by_role("button", name="Check answer").click()
+        expect(staff.get_by_text("All checks passed")).to_be_visible(timeout=15000)
+        staff.get_by_role("button", name="Publish answer").click()
         expect(staff.get_by_text("is now ACTIVE", exact=False)).to_be_visible(timeout=15000)
         shop.bring_to_front()
         assert "storefront software" in send(question)
@@ -467,12 +465,12 @@ def test_live_admin_routing():
             ).to_be_visible(timeout=12000)
             card = staff.get_by_text(re.compile("Can you make a pizza", re.I)).first.locator("..")
             card.get_by_role("button", name="Inspect & Resolve").click()
-            staff.get_by_label("Approved Answer (never quote live price or stock)").fill(
+            staff.get_by_label("Answer for shoppers").fill(
                 "I can help you find pizzas to order yourself."
             )
-            staff.get_by_role("button", name="Extract Lesson & Preview 6 Release Gates").click()
-            expect(staff.get_by_text("ALL 6 GATES PASSED")).to_be_visible(timeout=15000)
-            staff.get_by_role("button", name="3. Publish Active").click()
+            staff.get_by_role("button", name="Check answer").click()
+            expect(staff.get_by_text("All checks passed")).to_be_visible(timeout=15000)
+            staff.get_by_role("button", name="Publish answer").click()
             expect(staff.get_by_text("is now ACTIVE", exact=False)).to_be_visible(timeout=15000)
             shop.bring_to_front()
             send("Can you get me a sneaker shoe under 4,000 but above 2,000?", search=True)
@@ -495,4 +493,142 @@ def test_live_admin_routing():
             ).first.click()
             expect(shop.get_by_text("Conversation restored.", exact=False)).to_be_visible()
             assert "2,999" in send("what was my budget?")
+        browser.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_LIVE_E2E") != "1" or os.environ.get("RETAILER_TEST") == "1",
+    reason="Local synthetic catalog only",
+)
+def test_review_search_strategy():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        staff, shop = browser.new_page(), browser.new_page()
+        staff.goto(ADMIN_URL)
+        staff.get_by_role("button", name="Sign in to Admin Console").click()
+        expect(staff.get_by_text("Loom Governance Console")).to_be_visible(timeout=15000)
+        shop.goto(WEB_URL)
+        shop.get_by_role("button", name="Sign in to Storefront").click()
+
+        def ask(q):
+            shop.get_by_label("Ask a shopping or policy question").fill(q)
+            with shop.expect_response("**/api/v1/chat/stream") as sent:
+                shop.get_by_role("button", name="Send", exact=True).click()
+            assert sent.value.status == 200
+            return sent.value.text()
+
+        prompt = "Find a desk for 172 cm under 9000"
+        assert "passed" in ask(prompt)
+        staff.bring_to_front()
+        card = staff.get_by_text(re.compile("desk 172 cm", re.I)).first.locator("..")
+        card.get_by_role("button", name="Inspect & Resolve").click(timeout=16000)
+        staff.get_by_label("Teach a reusable search strategy").check()
+        staff.locator("#ans-text").fill("Check height adjustment for users between 160 and 185 cm.")
+        for label, value in {
+            "Equivalent products": "desk, workstation",
+            "Condition label": "user height",
+            "Unit for numeric range": "cm",
+            "Minimum (inclusive)": "160",
+            "Maximum (inclusive)": "185",
+            "Add these search terms": "adjustable",
+            "Measurement to check": "height range",
+            "Accepted measurement units": "cm",
+        }.items():
+            staff.get_by_label(label, exact=True).fill(value)
+        staff.get_by_role("button", name="Check answer").click()
+        expect(staff.get_by_text("All checks passed")).to_be_visible(timeout=15000)
+        staff.get_by_role("button", name="Publish answer").click()
+        expect(staff.get_by_text("is now ACTIVE", exact=False)).to_be_visible(timeout=15000)
+        shop.bring_to_front()
+        shop.get_by_role("button", name="New chat", exact=True).click()
+        assert "unverified" in ask("show a workstation for 180 cm under 8500")
+        expect(
+            shop.get_by_text("Suitability for your user height", exact=False).first
+        ).to_be_visible()
+        assert "Suitability" not in ask("find a desk for 192 cm")
+        browser.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_LIVE_E2E") != "1" or os.environ.get("RETAILER_TEST") == "1",
+    reason="Synthetic catalog only",
+)
+def test_product_overview_queue_and_publish():
+    import json
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        staff, shop = browser.new_page(), browser.new_page()
+        staff.goto(ADMIN_URL)
+        staff.get_by_role("button", name="Sign in to Admin Console").click()
+        expect(staff.get_by_text("Loom Governance Console")).to_be_visible(timeout=15000)
+        shop.goto(WEB_URL)
+        shop.get_by_role("button", name="Sign in to Storefront").click()
+
+        def ask(q):
+            shop.get_by_label("Ask a shopping or policy question").fill(q)
+            with shop.expect_response("**/api/v1/chat/stream") as sent:
+                shop.get_by_role("button", name="Send", exact=True).click()
+            assert sent.value.status == 200
+            return next(
+                e["turn"]["reply"]
+                for line in sent.value.text().splitlines()
+                if line.startswith("data:") and (e := json.loads(line[5:]))["type"] == "done"
+            )
+
+        ask("show black shoes under 3000")
+        shop.get_by_role("button", name="Select", exact=True).first.click()
+        question = "What are the qualities of this item?"
+        assert "passed it to our team" in ask(question)
+        assert "passed it to our team" in ask("List its key features")
+        staff.bring_to_front()
+        card = staff.get_by_text(question, exact=True).first.locator("..")
+        card.get_by_role("button", name="Inspect & Resolve").click(timeout=15000)
+        expect(staff.get_by_text("Only this product", exact=False)).to_be_visible()
+        expect(staff.get_by_label("Product ID")).to_be_hidden()
+        answer = "These shoes have a reinforced heel and a padded collar."
+        staff.locator("#ans-text").fill(answer)
+        staff.get_by_role("button", name="Check answer").click()
+        expect(staff.get_by_text("All checks passed")).to_be_visible(timeout=15000)
+        staff.get_by_role("button", name="Publish answer").click()
+        expect(staff.get_by_text("is now ACTIVE", exact=False)).to_be_visible(timeout=15000)
+        shop.bring_to_front()
+        assert ask("What specifications does it have?") == answer
+        assert answer not in ask("How much does it cost?")
+        browser.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("LOOM_TEST_PAIRING") != "1"
+    or os.environ.get("RUN_LIVE_E2E") != "1"
+    or os.environ.get("RETAILER_TEST") == "1",
+    reason="Disposable local demo account only",
+)
+def test_disposable_staff_pairing():
+    from core.security import compute_totp
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        staff = browser.new_page()
+        staff.goto(ADMIN_URL)
+        login = staff.get_by_role("button", name="Sign in to Admin Console")
+        login.click()
+        with staff.expect_response("**/api/v1/auth/totp/setup") as setup:
+            staff.get_by_role("button", name="MFA", exact=True).click()
+        expect(staff.get_by_test_id("pair-code")).to_be_visible()
+        secret = setup.value.json()["secret"]
+        field = staff.get_by_label("Authenticator code", exact=True)
+        verify = staff.get_by_role("button", name="Verify & enable")
+        field.fill(str((int(compute_totp(secret)) + 1) % 1000000).zfill(6))
+        verify.click()
+        expect(staff.locator(".pair [role=alert]")).to_be_visible()
+        code = compute_totp(secret)
+        field.fill(code[:3] + " " + code[3:])
+        verify.click()
+        enabled = staff.get_by_role("button", name="MFA enabled")
+        expect(enabled).to_be_disabled()
+        staff.get_by_role("button", name="Sign out").click()
+        staff.locator("#a-totp").fill(compute_totp(secret))
+        login.click()
+        expect(enabled).to_be_disabled()
         browser.close()
