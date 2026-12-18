@@ -156,6 +156,8 @@ async def retrieve_context(
     scored_k: list[tuple[float, KnowledgeEntry]] = []
     typed_rules, typed_examples = [], []
     for entry in k_rows:
+        if (entry.scope or {}).get("search_rule"):
+            continue  # executable strategies never become policy text
         if entry.statement.startswith("Extract a structured atomic commerce lesson"):
             continue  # quarantine legacy prompt echoes until re-reviewed
         if exclude_ids and entry.id in exclude_ids:
@@ -181,6 +183,19 @@ async def retrieve_context(
 
             if key(query) and any(key(query) == key(q) for q in entry.canonical_questions or []):
                 scored_k.append((1.0, entry))
+            continue
+        from core.item_features import overview
+
+        feature_question = overview(query)
+        if (entry.scope or {}).get("item_overview"):
+            if (
+                feature_question is not None
+                and product_id
+                and entry.scope.get("product_id") == product_id
+            ):
+                scored_k.append((1.0, entry))
+            continue
+        if feature_question is not None:
             continue
         sim = max(
             cosine_similarity(q_vec, entry.embedding or []),
