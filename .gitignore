@@ -76,6 +76,23 @@ Thumbs.db
 *.wav
 *.webm
 *.mp4
+# Local browser state, identity exports and authenticator backups
+.auth/
+storageState*.json
+storage-state*.json
+auth-state*.json
+cookies.txt
+cookies.json
+*.session.json
+*.token.json
+*.credentials.json
+oauth-token*.json
+totp-secret*
+totp-qr*.png
+mfa-qr*.png
+recovery-codes*.txt
+*.env.local.*
+*.env.backup
 playwright/.auth/
 playwright-report/
 test-results/
