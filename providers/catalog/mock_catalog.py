@@ -348,6 +348,9 @@ class MockCatalogProvider(ProductProvider):
         return [self._to_item(r) for _, r in scored[: filters.limit]]
 
     async def get_product(self, tenant_id: str, product_id: int) -> ProductItem | None:
+        is_pg = self.session.get_bind().dialect.name == "postgresql"
+        if product_id <= 0 or (is_pg and product_id > 2_147_483_647):
+            return None
         row = (
             await self.session.execute(
                 select(Product).where(Product.tenant_id == tenant_id, Product.id == product_id)
@@ -356,14 +359,16 @@ class MockCatalogProvider(ProductProvider):
         return self._to_item(row) if row else None
 
     async def compare_products(self, tenant_id: str, product_ids: list[int]) -> list[ProductItem]:
-        if not product_ids:
+        is_pg = self.session.get_bind().dialect.name == "postgresql"
+        valid_ids = [
+            pid for pid in product_ids[:6] if pid > 0 and (not is_pg or pid <= 2_147_483_647)
+        ]
+        if not valid_ids:
             return []
         rows = list(
             (
                 await self.session.execute(
-                    select(Product).where(
-                        Product.tenant_id == tenant_id, Product.id.in_(product_ids[:6])
-                    )
+                    select(Product).where(Product.tenant_id == tenant_id, Product.id.in_(valid_ids))
                 )
             ).scalars()
         )

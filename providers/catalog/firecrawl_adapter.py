@@ -445,6 +445,31 @@ def product_facts(raw, name):
                 value = clean(prod.get(key))
                 if value:
                     fields.append(f"{key.capitalize()} — {value[:260]}")
+            properties = prod.get("additionalProperty", [])
+            if isinstance(properties, dict):
+                properties = [properties]
+            if isinstance(properties, list):
+                for prop in properties[:24]:
+                    if not isinstance(prop, dict):
+                        continue
+                    label = clean(prop.get("name"))
+                    raw_value = prop.get("value")
+                    value = clean(str(raw_value) if type(raw_value) in (int, float) else raw_value)
+                    unit = clean(prop.get("unitText"))
+                    if (
+                        label
+                        and value
+                        and re.fullmatch(r"[\w ()-]{1,40}", label)
+                        and not re.search(
+                            r"\b(?:stock|price|order|availability|cost|offer|sale|coupon|mrp|sku|payment|contact)\b",
+                            label,
+                            re.I,
+                        )
+                        and not re.search(r"\b(?:rs|inr|usd)\b|[$₹]", value, re.I)
+                        and len(value) <= 100
+                        and len(unit) <= 14
+                    ):
+                        fields.append(f"{label} — {value} {unit}".strip())
             agg = prod.get("aggregateRating")
             if isinstance(agg, dict) and agg.get("ratingValue"):
                 rating_val = str(agg.get("ratingValue")).strip()[:10]

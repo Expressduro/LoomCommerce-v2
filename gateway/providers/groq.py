@@ -17,6 +17,8 @@ class ProviderRateLimitError(RuntimeError):
         super().__init__(f"{provider} HTTP {status_code}: {message}")
         self.provider = provider
         self.status_code = status_code
+        self.daily_limit = False
+        self.retry_seconds = 0.0
 
 
 def _to_openai_messages(request: LLMRequest) -> list[dict[str, Any]]:

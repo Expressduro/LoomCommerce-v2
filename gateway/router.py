@@ -104,8 +104,14 @@ class ModelGatewayRouter:
         )
         event("gateway_failure", provider=name, status=status, reason=type(exc).__name__)
         self.state.tripped.add(name)
-        if status != 402:
-            self.state.cooldown[name] = time.monotonic() + (60 if status == 429 else 10)
+        if status == 402 or getattr(exc, "daily_limit", False):
+            # Billing or daily quota failure. Stay out of rotation until daily reset.
+            self.state.cooldown.pop(name, None)
+            return
+        delay = 10.0
+        if status == 429:
+            delay = min(86400.0, max(60.0, getattr(exc, "retry_seconds", 0.0)))
+        self.state.cooldown[name] = time.monotonic() + delay
 
     def _record_usage(self, provider_name: str, session_id: str, tokens: int) -> None:
         self.state.roll_day_if_needed()
