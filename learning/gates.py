@@ -41,6 +41,14 @@ def _load_golden_sample():
     cases = [
         json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line.strip()
     ]
+    import re
+
+    unique = {
+        " ".join(re.sub(r"\(variant \d+\)", "", row["question"].casefold()).split())
+        for row in cases
+    }
+    if len(unique) < 150:
+        raise ValueError("At least 150 distinct regression questions required")
     if len(cases) < 160 or len({row["id"] for row in cases}) != len(cases):
         raise ValueError("Incomplete golden regression dataset")
     return cases

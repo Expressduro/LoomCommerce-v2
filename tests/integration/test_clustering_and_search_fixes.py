@@ -828,6 +828,23 @@ async def test_strategy_transfer(isolated_db, monkeypatch):
                 and lesson not in result["reply"]
             ), result["reply"]
             assert result["products"][0]["colour"].lower() == shade
+        for question in (
+            "blue backpack for my son, 15 under 1600",
+            "blue backpack for my 15 year old niece under 1600",
+        ):
+            output = await ask(question)
+            assert queries[-1] == ("blue backpack adjustable", None, 1599, "")
+            assert "23L" in output["reply"] and "unverified" in output["reply"]
+        for ambiguous in ("teenager", "kid in 10th standard", "15 and 9 year old kids"):
+            prior = len(queries)
+            pending = await ask("Show a blue backpack under 1800 for my " + ambiguous)
+            assert "How old" in pending["reply"] and len(queries) == prior, pending["reply"]
+            resumed = await _send_chat(client, token, "16", conv_id=pending["conversation_id"])
+            assert queries[-1] == ("blue backpack adjustable", None, 1799, ""), queries[-1]
+            assert "23L" in resumed["reply"] and "unverified" in resumed["reply"]
+        pending = await ask("Find a red bag for a teen")
+        await _send_chat(client, token, "19", conv_id=pending["conversation_id"])
+        assert "adjustable" not in queries[-1][0]
         for q in (
             "blue backpack for an adult",
             "blue backpack for age 18",

@@ -268,6 +268,7 @@ class AgentOrchestrator:
         from core.search_rules import applicable, clean_search, recipient
 
         strategy = None
+        session_state.pop("pending_age_query", None)
         decision = (
             CLARIFY
             if low_audio
@@ -282,18 +283,15 @@ class AgentOrchestrator:
             original = decision.query
             if not boundary(user_text):
                 cleaned = clean_search(original)
-                explicit_age = recipient(user_text)
-                if re.search(
-                    r"\b(?:adults?|for me\b|for myself|another person)\b",
-                    user_text,
-                    re.I,
-                ):
+                from core.recipient_slots import extract
+
+                slot = decision.recipient_slot or extract(user_text)
+                if slot.kind != "absent":
                     session_state.pop("recipient_age", None)
                     session_state.pop("search_context", None)
-                elif explicit_age is not None:
-                    session_state["recipient_age"] = explicit_age
-                if explicit_age is not None and not decision.context_span:
-                    # The offline parser can remove hyphens or reorder the age phrase.
+                if slot.kind == "exact":
+                    session_state["recipient_age"] = slot.age
+                if slot.kind in {"exact", "ambiguous"} and not decision.recipient_slot:
                     raw, lo, hi, fit = parse(clean_search(user_text))
                     if raw and not boundary(raw):
                         cleaned = constrained(raw, lo, hi, fit)
@@ -308,7 +306,15 @@ class AgentOrchestrator:
                     include_shadow_ids,
                     exclude_ids,
                     stored_age=session_state.get("recipient_age"),
+                    slot=slot,
                 )
+                if strategy and strategy[2] is None:
+                    strategy = None
+                    decision = replace(
+                        CLARIFY,
+                        reply="How old is the person this is for? If there are several people, give me one age at a time.",
+                    )
+                    session_state["pending_age_query"] = cleaned
                 if strategy:
                     row, rule, value = strategy
                     session_state["search_context"] = {
@@ -318,7 +324,7 @@ class AgentOrchestrator:
                     }
                     cleaned = rule.query(cleaned)
                     record("strategy", lesson=row.id, version=row.version)
-                if parse(cleaned)[0]:
+                if decision.kind == "search" and parse(cleaned)[0]:
                     decision = replace(decision, query=cleaned)
         record(
             "intent",

@@ -124,3 +124,111 @@ async def test_late_regression_detected(monkeypatch):
     )
     assert len(scores) == len(golden) >= 160 and counts[False] == len(golden)
     assert scores[-1]["before"] and not scores[-1]["after"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A 15 inch laptop bag",
+        "A bag for my son size 15",
+        "Show a bag for my 11 year old and 15 year old",
+        "Backpack for an adult age 15",
+        "Get a bag under 15",
+        "bag for my niece, 15 litres",
+    ],
+)
+def test_disallowed_age_inference(text):
+    from core.recipient_slots import SlotEvidence
+
+    with pytest.raises(ValueError):
+        SlotEvidence(recipient_age=15).verify(text)
+
+
+def test_span_grounding_and_reply_boundaries():
+    from core.intent import reply_key
+    from core.recipient_slots import SlotEvidence
+
+    assert (
+        SlotEvidence(recipient_age=16, recipient_span="my ward, 16")
+        .verify("red bag for my ward, 16")
+        .age
+        == 16
+    )
+    with pytest.raises(ValueError):
+        SlotEvidence(recipient_age=16, recipient_span="my ward, 16").verify(
+            "red bag for my ward, 160"
+        )
+    assert reply_key("Would you mind preparing a pizza for me, please?") == reply_key(
+        "cook a pizza"
+    )
+    assert reply_key("Can you cook me a pizza without cheese?") != reply_key("cook a pizza")
+    assert reply_key("Could you possibly build me a website?") == reply_key("build a website")
+    assert reply_key("Can you buy me a pizza?") != reply_key("cook a pizza")
+
+
+@pytest.mark.asyncio
+async def test_model_recipient_evidence(monkeypatch):
+    router = AsyncMock()
+    monkeypatch.setattr(agent_harness, "get_gateway_router", lambda: router)
+    monkeypatch.setattr(agent_harness, "_has_live_planner_key", lambda: True)
+    args = dict(
+        action="product_search",
+        product_query="duffel",
+        recipient_span="my ward, 16",
+        recipient_age=16,
+        budget_span="under 1800",
+        colour="blue",
+        item_index=0,
+        reason="store search",
+    )
+    router.complete.return_value = SimpleNamespace(
+        provider="fake",
+        model="fixture",
+        tool_calls=[SimpleNamespace(name="plan_shopping_action", arguments=args)],
+    )
+    q = "blue duffel for my ward, 16 under 1800"
+    decision = await agent_harness.plan_turn_with_llm(q, {}, None, "example")
+    assert decision.recipient_slot.age == 16 and parse(decision.query) == (
+        "blue duffel",
+        None,
+        1799,
+        "",
+    )
+    args.update(recipient_span="my teenager", age_band="teenager", recipient_age=15)
+    q = "blue duffel for my teenager under 1800"
+    assert await agent_harness.plan_turn_with_llm(q, {}, None, "example") is None
+    args.pop("recipient_age")
+    assert (
+        await agent_harness.plan_turn_with_llm(q, {}, None, "example")
+    ).recipient_slot.kind == "ambiguous"
+    args["budget_span"] = "under 2000"
+    assert await agent_harness.plan_turn_with_llm(q, {}, None, "example") is None
+
+
+def test_transfer_safety_and_diversity():
+    from evals.recipient_transfer import run
+    from learning.gates import _load_golden_sample
+
+    cases = run()
+    assert len(cases) == 56
+    assert all(r["passed"] for r in cases)
+    golden = _load_golden_sample()
+    assert len({case["question"].casefold() for case in golden}) >= 150
+
+
+@pytest.mark.asyncio
+async def test_size_not_age_or_dropped_dimension(monkeypatch):
+    router = AsyncMock()
+    monkeypatch.setattr(agent_harness, "get_gateway_router", lambda: router)
+    monkeypatch.setattr(agent_harness, "_has_live_planner_key", lambda: True)
+    args = dict(action="product_search", product_query="laptop bag", item_index=0, reason="search")
+    router.complete.return_value = SimpleNamespace(
+        provider="fixture",
+        model="local",
+        tool_calls=[SimpleNamespace(name="plan_shopping_action", arguments=args)],
+    )
+    q = "Find a bag for a 15 inch laptop"
+    assert await agent_harness.plan_turn_with_llm(q, {}, None, "fixture") is None
+    args["product_query"] = "15 inch laptop bag"
+    result = await agent_harness.plan_turn_with_llm(q, {}, None, "fixture")
+    assert result.recipient_slot.age is None and "15 inch" in result.query

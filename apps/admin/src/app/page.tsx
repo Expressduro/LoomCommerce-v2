@@ -945,7 +945,7 @@ export default function AdminConsolePage() {
                         className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
                       >
                         <Eye className="h-4 w-4" />
-                        {checking ? "Checking answer across 160-case gate…" : "Check answer"}
+                        {checking ? "Checking your answer against the full test suite…" : "Check answer"}
                       </button>
                       {banner && (
                         <span role="status" className={`text-xs font-medium ${banner.startsWith("Error:") ? "text-red-700" : "text-indigo-800"}`}>

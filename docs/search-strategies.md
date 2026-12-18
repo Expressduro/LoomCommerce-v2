@@ -37,7 +37,7 @@ This compares the same deterministic shopping path with synthetic listings. Tool
 
 ## Evaluation boundaries
 
-The preview replays all 160 dataset rows with and without the candidate in transient SQLite. The current set has 27 distinct question strings after removing numbered variant suffixes and folding case. A previously passing row that fails blocks publication. Existing baseline failures remain visible. This measures behavior preservation. The separate transfer tests inspect results beyond retrieval. Model proposals are mocked in tests.
+The preview replays all 177 dataset rows with and without the candidate in transient SQLite. The current set has 177 distinct questions after folding case. A previously passing row that fails blocks publication. Existing baseline failures remain visible. This measures behavior preservation. The separate transfer tests inspect results beyond retrieval. Model proposals are mocked in tests.
 
 The system depends on approved product names, unit spellings and condition phrases. It abstains when multiple strategies compete. It supports one condition per strategy and numerical evidence in listing text. It does not infer arbitrary synonyms, certify safety, place orders, process payments or automatically widen existing lessons. A reviewed strategy can guide a new search even when the seller inventory changes.
 
@@ -52,3 +52,5 @@ With the local preview stopped and both isolated frontend builds prepared, run t
 ```powershell
 .\.venv\Scripts\python.exe scripts/check_demo.py --preview --local-only
 ```
+
+See [the transfer and live planning evaluation](learning-validation.md) for measured results and limitations.

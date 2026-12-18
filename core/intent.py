@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 
 from core.guardrails import detect_prompt_injection, redact_pii
+from core.recipient_slots import Recipient, extract
 from providers.catalog.query import (
     COLOUR_LABEL,
     advice,
@@ -30,6 +31,7 @@ class Decision:
     review_question: str = ""
     subject: str = ""
     context_span: str = ""
+    recipient_slot: "Recipient | None" = None
 
 
 OUT = Decision(
@@ -61,11 +63,11 @@ OFFTASK = re.compile(
     re.I,
 )
 POLICY = re.compile(
-    r"\b(?:exchang\w*|badal\w*|chota|swap|wrong size|doesn.t fit|pick.?up|return\w*|refund\w*|wapas|deliver\w*|shipping|pincode|pin code|arrive|kab milega|warrant\w*|guarantee|repair\w*|cod|cash on delivery|gift[ -]?wrap(?:ping|ped)?|installments?|emi|cancel\w*|polic(?:y|ies)|store credit|gift receipt|payment methods?|accept (?:cards?|upi)|fit like|true to size|size (?:chart|guide)|sizing|runs? (?:small|large|big|tight|loose)|(?:combin\w*|stack\w*|use two|multiple)\s+(?:\w+\s+){0,3}(?:offers?|coupons?|promo(?: codes?)?|discounts?)|(?:two|multiple)\s+(?:offers?|coupons?|promo(?: codes?)?|discounts?)\s+(?:be\s+)?(?:combin\w*|stack\w*|together|used together)|(?:student|bulk|corporate|employee|senior)\s+discounts?|without (?:the )?(?:original )?(?:box|packaging|tags?)|worn once|gst\s+invoice|tax\s+invoice|waterproof|बदल\w*|वापस)\b",
+    r"\b(?:exchang\w*|badal\w*|chota|swap|wrong size|doesn.t fit|pick.?up|return\w*|refund\w*|wapas|deliver\w*|shipping|pincode|pin code|arrive|kab milega|warrant\w*|guarantee|repair\w*|cod|cash on delivery|gift[ -]?wrap(?:ping|ped)?|installments?|emi|cancel\w*|polic(?:y|ies)|store credit|gift receipt|payment methods?|accept (?:cards?|upi)|fit like|true to size|size (?:chart|guide)|sizing|runs? (?:small|large|big|tight|loose)|(?:combin\w*|stack\w*|use two|multiple)\s+(?:\w+\s+){0,3}(?:offers?|coupons?|promo(?: codes?)?|discounts?)|(?:two|multiple)\s+(?:offers?|coupons?|promo(?: codes?)?|discounts?)\s+(?:be\s+)?(?:combin\w*|stack\w*|together|used together)|(?:student|bulk|corporate|employee|senior)\s+discounts?|without (?:the )?(?:original )?(?:box|packaging|tags?)|worn once|gst\s+invoice|tax\s+invoice|price matching|(?:issue|offer|allow|send) (?:a )?replacement|waterproof|बदल\w*|वापस)\b",
     re.I,
 )
 SHOP = re.compile(
-    r"\b(?:show|find|search|shop for|looking for|look for|buy|recommend|i need|i want|get me|give me|suggest|price of|in stock|available|chahiye|chahie|dikhao|lena hai|kharidna|khareedna|batao|bhejo|under|below|between|budget|cheaper|less than)\b",
+    r"\b(?:show|find|search|shop for|do you have|how much (?:is|are)|^need (?:an?|some)|^get (?:an?|some)|looking for|look for|buy|recommend|i need|i want|get me|give me|suggest|price of|in stock|available|chahiye|chahie|dikhao|lena hai|kharidna|khareedna|batao|bhejo|under|below|between|budget|cheaper|less than)\b",
     re.I,
 )
 REF = re.compile(r"\b(?:this|that|it|its|these|those|chosen|selected|them|my pick|same one)\b")
@@ -213,7 +215,34 @@ _ACTION = re.compile(
 
 
 def action_request(text):
-    return _ACTION.fullmatch(" ".join(norm(text).split()).strip(" ?!.,"))
+    return _ACTION.fullmatch(normalize_request(text))
+
+
+def normalize_request(text):
+    """Remove only request wrappers. Never discard objects, negation or qualifiers."""
+    q = " ".join(norm(text).split()).strip(" ?!.,")
+    q = re.sub(
+        r"^(?:would you mind|do you mind|could you possibly|are you able to|is it possible for you to|i would like you to|i.d like you to) ",
+        "",
+        q,
+    )
+    q = re.sub(
+        r"^(cooking|making|preparing|baking|building|creating|developing) ",
+        lambda m: (
+            {
+                "cooking": "cook",
+                "making": "make",
+                "preparing": "prepare",
+                "baking": "bake",
+                "building": "build",
+                "creating": "create",
+                "developing": "develop",
+            }[m[1]]
+            + " "
+        ),
+        q,
+    )
+    return re.sub(r",? (?:please|thanks|thank you)$", "", q)
 
 
 def search_lesson_key(text):
@@ -242,7 +271,7 @@ def reply_key(text):
         ):
             obj = obj[:-1]
         return f"{verb} {obj}"
-    cleaned = " ".join(norm(text).split()).strip(" ?!.,")
+    cleaned = normalize_request(text)
     m_build = re.fullmatch(
         r"(?:(?:can|could|would|will) (?:you|u) )?(?:please )?(build|develop|create) (?:me )?(?:an? |the )?(.+?)(?: for me)?(?: please)?",
         cleaned,
@@ -276,6 +305,14 @@ async def decide(text, state, selected, session_id):
     if deny:
         return deny
     q = norm(text).strip(" ?!.,")
+    if state.get("pending_age_query") and not boundary(state["pending_age_query"]):
+        if q in {"adult", "an adult", "for an adult", "for myself"}:
+            return Decision("search", state["pending_age_query"], recipient_slot=Recipient("reset"))
+        if re.fullmatch(r"(?:he is |she is |age |aged )?(\d{1,2})(?: years? old| saal)?", q):
+            age = int(re.search(r"\d+", q)[0])
+            return Decision(
+                "search", state["pending_age_query"], recipient_slot=Recipient("exact", age)
+            )
     if re.fullmatch(
         r"(?:hello|hi|hey|hi there|good (?:morning|evening|afternoon)|thanks|thank you|namaste|bye|what can you do|help)",
         q,
@@ -285,7 +322,7 @@ async def decide(text, state, selected, session_id):
             reply="I can find products within a budget, compare options and check seller policies. What are you shopping for?",
         )
     if re.search(
-        r"\b(?:human (?:support )?agent|talk to (?:a )?human|customer care|connect me to support|escalate)\b",
+        r"\b(?:human (?:support )?agent|connect me (?:to|with) human support|talk to (?:a )?(?:human|support)|customer care|connect me to support|escalate)\b",
         q,
     ):
         return Decision("handoff")
@@ -467,11 +504,13 @@ async def decide(text, state, selected, session_id):
         return Decision("policy", position=position)
     # A store service question needs approved evidence, even without a policy keyword.
     if re.search(
-        r"\b(?:does (?:the |this |your )?(?:store|seller|shop)|do you|can (?:the |this |your )?(?:store|seller|shop)) (?:(?:allow|support|accept|arrange)\s+\S+|(?:offer|provide|include)\s+.{0,70}\b(?:services?|alterations?|tailoring|customi[sz]ation|personalisation|engraving|monogramming|installation|recycling|price matching|financing|reservations?)\b)",
+        r"\b(?:does (?:the |this |your )?(?:store|seller|shop)|do you|can (?:the |this |your )?(?:store|seller|shop)) (?:(?:allow|support|accept|arrange|recycle)\s+\S+|(?:offer|provide|include)\s+.{0,70}?\b(?:services?|alterations?|tailoring|customi[sz]ation|personalisation|engraving|monogramming|installation|recycling|price matching|financing|reservations?)\b)",
         q,
     ) and not re.search(r"\b(?:under|below|price|stock|available|discount|coupon)\b", q):
         return Decision("policy", position=position)
     if POLICY.search(q):
+        if SHOP.search(q) and {m[0] for m in POLICY.finditer(q)} == {"waterproof"}:
+            return Decision("search", text)
         return Decision("policy", position=position)
     if (
         re.search(r"\bcompare\b.*\b(?:here|these|them|shown|shortlist|out of)\b", q)
@@ -688,6 +727,10 @@ async def decide(text, state, selected, session_id):
                 constrained(f"{shades[0]} {base}", lo, hi, fit),
                 premium="premium" in base.split(),
             )
+    if not selected and re.fullmatch(
+        r"(?:give me the |show me the )?purchase link for (?!this|that|it\b|the selected).+", q
+    ):
+        return Decision("search", text)
     if not shades and state.get("pending_subject") and not advice(q):
         prior, lower, upper, old_fit = parse(state["pending_subject"])
         subject, lo, hi, fit = parse(q)
@@ -816,10 +859,10 @@ async def decide(text, state, selected, session_id):
         r"^(?:i want|i need|show me|find me) (?:to |help\b|how to |someone to )", q
     ) and not re.search(r"\b(?:buy|shop|purchase|find|get)\b", q):
         return await classify_uncertain(text, session_id) if session_id is not None else CLARIFY
-    from core.search_rules import clean_search, recipient
+    from core.search_rules import clean_search
 
     if (
-        recipient(text) is not None
+        extract(text).kind in {"exact", "ambiguous"}
         and not boundary(text)
         and not advice(q)
         and not re.search(
@@ -827,15 +870,7 @@ async def decide(text, state, selected, session_id):
         )
     ):
         subject = parse(clean_search(text))[0]
-        if (
-            subject
-            and len(subject.split()) <= 8
-            and (
-                colours(subject)
-                or hi is not None
-                or re.match(r"^(?:a|an|show|find|get|need|want|mere|meri)\b", q)
-            )
-        ):
+        if subject and len(subject.split()) <= 8:
             return Decision("search", text)
     if (
         SHOP.search(q) or re.search(r"\b(?:purchase link for|compare .+ and)\b", q)

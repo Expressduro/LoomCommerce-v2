@@ -8,62 +8,25 @@ from sqlalchemy import select
 
 from core.db.models import KnowledgeEntry
 from core.guardrails import detect_prompt_injection, redact_pii
+from core.recipient_slots import extract, remove_context
 from core.retriever import _canary_eligible
 from providers.catalog.query import constrained, parse, words
 
-AGE = re.compile(
-    r"\b(?:(?:age[d]?|umar)\s*[: -]?\s*(\d{1,2})|(\d{1,2})[\s-]*(?:years?[\s-]*old|yrs?[\s-]*old|yo|y/o|saal(?:\s+(?:ka|ki|ke))?))\b",
-    re.I,
-)
-PERSON = re.compile(
-    r"\b(?:my|for|a|an|kid|child|son|daughter|girl|boy|mera|mere|meri|beta|beti|bete|bachche|bacche|ko|liye|ka|ki|ke(?!\s+andar)|umr|umar)\b",
-    re.I,
-)
-
-
-_WORD_AGES = {
-    "ten": "10",
-    "eleven": "11",
-    "twelve": "12",
-    "thirteen": "13",
-    "fourteen": "14",
-    "fifteen": "15",
-    "sixteen": "16",
-    "seventeen": "17",
-    "eighteen": "18",
-    "nineteen": "19",
-    "twenty": "20",
-}
-_WORD_AGE_RE = re.compile(
-    r"\b(" + "|".join(_WORD_AGES) + r")(?=(?:[\s-]+(?:years?|yrs?|yo|y/o|saal)\b)|(?<=age\s)\b)",
-    re.I,
-)
-
-
-def _normalize_word_ages(text: str) -> str:
-    return _WORD_AGE_RE.sub(lambda m: _WORD_AGES[m.group(1).casefold()], text)
-
 
 def recipient(text):
-    norm_text = _normalize_word_ages(text)
-    matches = list(AGE.finditer(norm_text))
-    if len(matches) != 1 or re.search(
-        r"\b(?:adult|adults|not for|except|older than|younger than)\b", norm_text, re.I
-    ):
-        return None
-    return int(matches[0][1] or matches[0][2])
+    return extract(text).age
 
 
 def clean_search(text):
-    norm_text = _normalize_word_ages(text)
+    norm_text = text
     norm_text = re.sub(r"\b(?:laal|lal)\b", "red", norm_text, flags=re.I)
     norm_text = re.sub(r"\b(?:neela|neeli)\b", "blue", norm_text, flags=re.I)
     norm_text = re.sub(r"\b(?:kaala|kala|kali)\b", "black", norm_text, flags=re.I)
     norm_text = re.sub(r"\bsafed\b", "white", norm_text, flags=re.I)
-    if not AGE.search(norm_text):
+    if extract(norm_text).kind not in {"exact", "ambiguous"}:
         return norm_text
     norm_text = re.sub(r"₹\s*(\d[\d,]*)\s+budget\b", r"up to \1", norm_text, flags=re.I)
-    return " ".join(PERSON.sub(" ", AGE.sub(" ", norm_text)).split())
+    return remove_context(norm_text, extract(norm_text))
 
 
 def term_match(text, terms):
@@ -151,8 +114,21 @@ class SearchRule(BaseModel):
             n = float(hits[0]) if len(hits) == 1 else None
         return n if n is not None and self.minimum <= n <= self.maximum else None
 
+    def assess(self, text, subject=None, slot=None):
+        if not term_match(subject or text, self.products):
+            return "skip", None
+        if self.unit.casefold() in {"year", "years", "yrs"}:
+            slot = slot or extract(text)
+            if slot.kind == "ambiguous":
+                return "clarify", None
+            if slot.kind == "exact" and self.minimum <= slot.age <= self.maximum:
+                return "apply", slot.age
+            return "skip", None
+        value = self.value(text)
+        return ("apply", value) if value is not None else ("skip", None)
+
     def match(self, text):
-        return term_match(text, self.products) and self.value(text) is not None
+        return self.assess(text)[0] == "apply"
 
     def query(self, query):
         subject, lo, hi, size = parse(clean_search(query))
@@ -164,7 +140,12 @@ class SearchRule(BaseModel):
             subject = re.sub(
                 r"\b\d+(?:\.\d+)?\s*" + re.escape(self.unit) + r"\b", " ", subject, flags=re.I
             )
+        from providers.catalog.query import colours, without_colours
+
         subject = " ".join(subject.split())
+        shades = colours(subject)
+        if len(shades) == 1 and subject.split()[-1:] == shades:
+            subject = (shades[0] + " " + without_colours(subject)).strip()
         if not term_match(subject, self.products):
             return query
         if self.search_terms and not term_match(subject, [self.search_terms]):
@@ -201,7 +182,7 @@ class SearchRule(BaseModel):
 
 
 async def applicable(
-    session, tenant, cid, text, query, previous, include, exclude, stored_age=None
+    session, tenant, cid, text, query, previous, include, exclude, stored_age=None, slot=None
 ):
     today = date.today().isoformat()
     rows = await session.scalars(
@@ -224,20 +205,15 @@ async def applicable(
         rule = SearchRule.model_validate(row.scope["search_rule"])
         if not term_match(query, rule.products):
             continue
-        value = rule.value(text)
-        norm_text = _normalize_word_ages(text)
-        reset_recipient = bool(
-            re.search(
-                r"\b(?:adult|adults|instead|another person|for me|for myself|not|without|except|avoid)\b",
-                norm_text,
-                re.I,
-            )
-        )
+        slot = slot or extract(text)
+        action, value = rule.assess(text, query, slot)
+        if action == "clarify":
+            return (row, rule, None)
+        reset_recipient = slot.kind != "absent"
         if (
             value is None
             and rule.unit.casefold() in {"year", "years", "yrs"}
             and stored_age is not None
-            and not AGE.search(norm_text)
             and not reset_recipient
             and rule.minimum <= stored_age <= rule.maximum
         ):
@@ -247,7 +223,6 @@ async def applicable(
             and previous.get("id") == row.id
             and previous.get("version") == row.version
             and not term_match(text, rule.products)
-            and not AGE.search(norm_text)
             and not reset_recipient
             and re.fullmatch(r"(?:show |only |in )?[\w₹, -]{1,32}[?!]?", text, re.I)
         ):

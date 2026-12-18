@@ -1,0 +1,16 @@
+{"id": 1, "text": "Purple backpack for my thirteen year old nephew under 2.5k", "action": "apply", "age": 13, "subject": "purple backpack", "upper": 2499}
+{"id": 2, "text": "my goddaughter is 14 and needs a bag", "action": "apply", "age": 14, "subject": "bag", "upper": null}
+{"id": 3, "text": "backpack in white for my sister, 15", "action": "apply", "age": 15, "subject": "white backpack", "upper": null}
+{"id": 4, "text": "Could you find a red bag for my sixteen year old cousin below 2200", "action": "apply", "age": 16, "subject": "red bag", "upper": 2199}
+{"id": 5, "text": "Kaala bag dikhao meri beti ki umar 17 hai", "action": "apply", "age": 17, "subject": "black bag", "upper": null}
+{"id": 6, "text": "Backpack for a 16 yr old grandchild", "action": "apply", "age": 16, "subject": "backpack", "upper": null}
+{"id": 7, "text": "Navy bag for my kid (14)", "action": "apply", "age": 14, "subject": "navy bag", "upper": null}
+{"id": 8, "text": "Laal bag mere bete ke liye, 15 saal", "action": "apply", "age": 15, "subject": "red bag", "upper": null}
+{"id": 9, "text": "I want a bag for a ninth grader", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 10, "text": "My twins are teenagers and need a backpack", "action": "clarify", "age": null, "subject": "backpack", "upper": null}
+{"id": 11, "text": "bag for my two children aged 14 and 10", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 12, "text": "Show a green bag for a student in grade 11", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 13, "text": "I want a 14 inch notebook bag", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 14, "text": "Show a 13 litre backpack below 1400", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 15, "text": "Find a bag for somebody aged 21", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 16, "text": "I need gloves for a teenager", "action": "skip", "age": null, "subject": "", "upper": null}

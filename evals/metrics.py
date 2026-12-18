@@ -176,6 +176,7 @@ async def run_all_evals() -> dict:
     # Numeric CI gates (Section 11.3: No gate, no eval)
     gates_ok = (
         golden_count >= 150
+        and len(unique) >= 150
         and not missed
         and precision >= 0.90
         and recall >= 0.90

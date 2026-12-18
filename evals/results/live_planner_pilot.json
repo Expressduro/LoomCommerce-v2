@@ -1,0 +1,248 @@
+[
+  {
+    "arm": "baseline",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "seconds": 10.74,
+    "n": 12,
+    "actions": 9,
+    "complete": 7,
+    "results": [
+      {
+        "id": 0,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 1,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 2,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": false
+      },
+      {
+        "id": 3,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 4,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 5,
+        "action": "clarify",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 6,
+        "action": "skip",
+        "action_ok": false,
+        "plan_ok": false
+      },
+      {
+        "id": 7,
+        "action": "apply",
+        "action_ok": false,
+        "plan_ok": false
+      },
+      {
+        "id": 8,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 9,
+        "action": "apply",
+        "action_ok": false,
+        "plan_ok": false
+      },
+      {
+        "id": 10,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 11,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": false
+      }
+    ]
+  },
+  {
+    "arm": "prompt",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "seconds": 8.77,
+    "n": 12,
+    "actions": 12,
+    "complete": 10,
+    "results": [
+      {
+        "id": 0,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 1,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 2,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": false
+      },
+      {
+        "id": 3,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 4,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 5,
+        "action": "clarify",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 6,
+        "action": "clarify",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 7,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 8,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 9,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 10,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 11,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": false
+      }
+    ]
+  },
+  {
+    "arm": "reviewed",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "seconds": 7.89,
+    "n": 12,
+    "actions": 11,
+    "complete": 10,
+    "results": [
+      {
+        "id": 0,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 1,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 2,
+        "action": "invalid",
+        "action_ok": false,
+        "plan_ok": false
+      },
+      {
+        "id": 3,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 4,
+        "action": "apply",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 5,
+        "action": "clarify",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 6,
+        "action": "clarify",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 7,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 8,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 9,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 10,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": true
+      },
+      {
+        "id": 11,
+        "action": "skip",
+        "action_ok": true,
+        "plan_ok": false
+      }
+    ]
+  }
+]

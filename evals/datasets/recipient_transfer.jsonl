@@ -1,0 +1,56 @@
+{"id": 1, "text": "Red bag under 2000 for my 15 year old niece", "action": "apply", "age": 15, "subject": "red bag", "upper": 1999}
+{"id": 2, "text": "blue backpack for my 16 year old daughter under 1500", "action": "apply", "age": 16, "subject": "blue backpack", "upper": 1499}
+{"id": 3, "text": "bag for my son, 15", "action": "apply", "age": 15, "subject": "bag", "upper": null}
+{"id": 4, "text": "Find a backpack for my nephew (14)", "action": "apply", "age": 14, "subject": "backpack", "upper": null}
+{"id": 5, "text": "My sister is 17 and needs a black bag under 2500", "action": "apply", "age": 17, "subject": "black bag", "upper": 2499}
+{"id": 6, "text": "Get a green backpack for my cousin aged 13", "action": "apply", "age": 13, "subject": "green backpack", "upper": null}
+{"id": 7, "text": "I need a bag for a sixteen-year-old", "action": "apply", "age": 16, "subject": "bag", "upper": null}
+{"id": 8, "text": "backpack for my kid age 15", "action": "apply", "age": 15, "subject": "backpack", "upper": null}
+{"id": 9, "text": "Get my 14yo grandson a red bag under ₹1,800", "action": "apply", "age": 14, "subject": "red bag", "upper": 1799}
+{"id": 10, "text": "My granddaughter, 17, needs a backpack", "action": "apply", "age": 17, "subject": "backpack", "upper": null}
+{"id": 11, "text": "15 saal ke bacche ke liye bag", "action": "apply", "age": 15, "subject": "bag", "upper": null}
+{"id": 12, "text": "Meri 16 saal ki beti ke liye neela bag under 2k", "action": "apply", "age": 16, "subject": "blue bag", "upper": 1999}
+{"id": 13, "text": "14 saal ke bete ko kala backpack chahiye", "action": "apply", "age": 14, "subject": "black backpack", "upper": null}
+{"id": 14, "text": "Mere bhatije ke liye laal bag age 13", "action": "apply", "age": 13, "subject": "red bag", "upper": null}
+{"id": 15, "text": "Beti ki umar 17 hai bag budget 1800", "action": "apply", "age": 17, "subject": "bag", "upper": 1800}
+{"id": 16, "text": "Bacche ki umr 15 hai bag dikhao", "action": "apply", "age": 15, "subject": "bag", "upper": null}
+{"id": 17, "text": "16 saal ki behen ke liye backpack", "action": "apply", "age": 16, "subject": "backpack", "upper": null}
+{"id": 18, "text": "Bag for my 14 yr old bro", "action": "apply", "age": 14, "subject": "bag", "upper": null}
+{"id": 19, "text": "red backpack for my 15 y/o niece", "action": "apply", "age": 15, "subject": "red backpack", "upper": null}
+{"id": 20, "text": "Bag for a 13-year-old student", "action": "apply", "age": 13, "subject": "bag", "upper": null}
+{"id": 21, "text": "My son turns 18 next year, he is 17 now. Find a bag", "action": "apply", "age": 17, "subject": "bag", "upper": null}
+{"id": 22, "text": "Backpack for my son who's sixteen", "action": "apply", "age": 16, "subject": "backpack", "upper": null}
+{"id": 23, "text": "green bag for my 15 yeer old daughter under 2000", "action": "apply", "age": 15, "subject": "green bag", "upper": 1999}
+{"id": 24, "text": "bag for my kid aged fourteen", "action": "apply", "age": 14, "subject": "bag", "upper": null}
+{"id": 25, "text": "Need a blue bag for my teen, aged 16", "action": "apply", "age": 16, "subject": "blue bag", "upper": null}
+{"id": 26, "text": "bag for my 15 yr-old neice", "action": "apply", "age": 15, "subject": "bag", "upper": null}
+{"id": 27, "text": "My kid is 14. Find a backpack under 2500", "action": "apply", "age": 14, "subject": "backpack", "upper": 2499}
+{"id": 28, "text": "Bag for a teenager who is 17", "action": "apply", "age": 17, "subject": "bag", "upper": null}
+{"id": 29, "text": "Show my son a backpack, age: 13", "action": "apply", "age": 13, "subject": "backpack", "upper": null}
+{"id": 30, "text": "black bag for my son (age 15)", "action": "apply", "age": 15, "subject": "black bag", "upper": null}
+{"id": 31, "text": "bag for a teenager", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 32, "text": "bag for my kid, he is in 10th standard", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 33, "text": "Backpack for my teen daughter", "action": "clarify", "age": null, "subject": "backpack", "upper": null}
+{"id": 34, "text": "Get a bag for a class 9 student", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 35, "text": "School bag for my child in grade 8", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 36, "text": "bag for 15 and 9 year old kids", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 37, "text": "My kids are 13 and 18, need a bag", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 38, "text": "Backpack for 16 or 17 year olds", "action": "clarify", "age": null, "subject": "backpack", "upper": null}
+{"id": 39, "text": "Bag for my tenth grader", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 40, "text": "Teenage nephew needs a bag", "action": "clarify", "age": null, "subject": "bag", "upper": null}
+{"id": 41, "text": "bag for my 12 year old son", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 42, "text": "backpack for my 18 year old niece", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 43, "text": "red bag for an adult", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 44, "text": "bag under ₹15", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 45, "text": "Bag for a 15 inch laptop", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 46, "text": "shoes for my 15 year old son", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 47, "text": "I'm 15 and need a bag for my adult dad", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 48, "text": "bag for my nephew size 15", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 49, "text": "not for a 16 year old, show adult bags", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 50, "text": "I want a 15 litre backpack", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 51, "text": "Show me a bag under 1500", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 52, "text": "bag for my 19 year old cousin", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 53, "text": "buy a desk for a 15 year old", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 54, "text": "bag for my son, 1500 rupees", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 55, "text": "backpack for a 9 year old", "action": "skip", "age": null, "subject": "", "upper": null}
+{"id": 56, "text": "backpack for a child younger than 14", "action": "skip", "age": null, "subject": "", "upper": null}

@@ -36,7 +36,7 @@ Rules:
 - If the shopper refines colour, budget, or size without naming a new product (e.g. "can you try with red colour?", "i want a silver one", "under 2000") -> action="refine_search". Use product_query only for added attributes copied from this message (material, brand, style), otherwise leave it empty. The server will preserve the active item and merge explicit filters.
 - For more distinct alternatives use more_results. For a reminder use recall_search. To return to an earlier search use restore_search with item_index counting from 1 (most recent earlier search). Never reuse a prior category on a topic change.
 - If the shopper wants to find/buy/search for a product (in English or Hinglish) -> action="product_search" with a clean concise `product_query` (no filler words like "please", "give me", "brand", "try").
-- Separate product terms from the recipient or usage context. Extract context_span verbatim from the current request, recipient_age only when explicit, colour when specified, and budget_span as the exact price constraint. Omit missing fields. Never treat age as size or price.
+- Separate product terms from the recipient or usage context. Extract context_span verbatim from the current request, recipient_span as the literal relationship and age phrase, recipient_age only when exact and explicit, age_band as literal indirect age evidence (never guess a number from grade or life stage), colour when specified, and budget_span as the exact price constraint. Omit missing fields. Never treat age as size or price.
 - If the shopper asks about store/seller policies (returns, exchanges, pickup fees, COD, delivery time, promo stacking, discounts, gift wrap, cancellation, EMI, GST invoice, sizing fit) -> action="seller_policy".
 - If the shopper asks general buying advice ("how do I choose...", "pros and cons") -> action="buying_advice".
 - If the shopper asks you to place an order, take payment, or track a live shipment -> action="tool_missing".
@@ -78,6 +78,8 @@ PLANNER_TOOL_SCHEMA: dict[str, Any] = {
                     "type": "string",
                     "description": "Literal recipient or use case, excluding product and product filters.",
                 },
+                "recipient_span": {"type": "string"},
+                "age_band": {"type": "string"},
                 "recipient_age": {"type": "integer"},
                 "colour": {"type": "string"},
                 "budget_span": {"type": "string"},
@@ -324,20 +326,19 @@ async def plan_turn_with_llm(
         and len(product_query) <= 80
         and not boundary(product_query)
     ):
-        from core.search_rules import clean_search, recipient
+        from core.recipient_slots import SlotEvidence
+        from core.search_rules import clean_search
         from providers.catalog.query import without_colours, words
 
-        span = args.get("context_span") or ""
-        budget = args.get("budget_span") or ""
-        if any(
-            not isinstance(v, str) or len(v) > 90 or v.casefold() not in text.casefold()
-            for v in (span, budget)
-        ):
+        try:
+            slots = SlotEvidence.model_validate(
+                {k: args[k] for k in SlotEvidence.model_fields if k in args}
+            )
+            evidence = slots.verify(text)
+        except ValueError:
             return None
-        raw_age = args.get("recipient_age")
-        if raw_age not in (None, 0) or recipient(text) is not None:
-            if type(raw_age) is not int or raw_age != recipient(text):
-                return None
+        span = slots.context_span or slots.recipient_span
+        budget = slots.budget_span
         original, lo, hi, size = parse(clean_search(text))
         if budget and parse(budget)[1:3] != (lo, hi):
             return None
@@ -346,10 +347,20 @@ async def plan_turn_with_llm(
             or colours(args["colour"]) != colours(clean_search(text))
         ):
             return None
+        if slots.recipient_span and words(slots.recipient_span) & words(product_query):
+            return None
         if span and (colours(span) or any(parse(span)[1:]) or words(span) & words(product_query)):
             span = ""
         product_query = clean_search(product_query)
         product_query = parse(product_query)[0]
+        # Keep numeric product specifications independent of recipient and price.
+        dimensions = re.findall(
+            r"\b\d+(?:\.\d+)?[ -]?(?:inch(?:es)?|cm|mm|kg|gb|tb|litres?|liters?|l)\b",
+            original,
+            re.I,
+        )
+        if any(not words(dimension) <= words(product_query) for dimension in dimensions):
+            return None
         terms = words(product_query)
         source = words(original)
         prior = words(state.get("offer_search") or state.get("last_search", ""))
@@ -390,6 +401,7 @@ async def plan_turn_with_llm(
             constrained(product_query, lo, hi, size),
             premium=bool({"premium", "branded"} & terms),
             context_span=span,
+            recipient_slot=evidence,
         )
     if action == "unclear":
         return CLARIFY
