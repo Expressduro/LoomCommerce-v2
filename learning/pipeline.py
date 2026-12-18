@@ -174,7 +174,7 @@ async def resolve_cluster_to_draft(
     )
     merged_aliases = list(dict.fromkeys([*(extra_aliases or []), *grouped_questions]))
     trigger = scope_tags.get("search_subject") or cluster.representative_question
-    if scope_tags.get("search_help"):
+    if scope_tags.get("search_help") or scope_tags.get("search_rule"):
         merged_aliases = []
 
     structured = await extract_structured_lesson(

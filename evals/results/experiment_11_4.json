@@ -6,16 +6,16 @@
     "over_generalisation_pct": 0.0,
     "regression_delta": 0,
     "prompt_tokens": 568,
-    "p95_latency_ms": 0.094
+    "p95_latency_ms": 49.674
   },
   {
     "lessons": 10,
     "agent": "B: Naive Prompt-Append",
-    "generalisation_pct": 100.0,
-    "over_generalisation_pct": 100.0,
+    "generalisation_pct": 60.0,
+    "over_generalisation_pct": 60.0,
     "regression_delta": 0,
-    "prompt_tokens": 861,
-    "p95_latency_ms": 0.654
+    "prompt_tokens": 902,
+    "p95_latency_ms": 14.707
   },
   {
     "lessons": 10,
@@ -24,7 +24,7 @@
     "over_generalisation_pct": 0.0,
     "regression_delta": 0,
     "prompt_tokens": 568,
-    "p95_latency_ms": 57.157
+    "p95_latency_ms": 13.908
   },
   {
     "lessons": 50,
@@ -33,16 +33,16 @@
     "over_generalisation_pct": 0.0,
     "regression_delta": 0,
     "prompt_tokens": 568,
-    "p95_latency_ms": 0.057
+    "p95_latency_ms": 15.557
   },
   {
     "lessons": 50,
     "agent": "B: Naive Prompt-Append",
-    "generalisation_pct": 100.0,
-    "over_generalisation_pct": 100.0,
+    "generalisation_pct": 60.0,
+    "over_generalisation_pct": 60.0,
     "regression_delta": 1,
-    "prompt_tokens": 1991,
-    "p95_latency_ms": 1.014
+    "prompt_tokens": 2132,
+    "p95_latency_ms": 59.647
   },
   {
     "lessons": 50,
@@ -51,7 +51,7 @@
     "over_generalisation_pct": 0.0,
     "regression_delta": 0,
     "prompt_tokens": 568,
-    "p95_latency_ms": 7.649
+    "p95_latency_ms": 52.497
   },
   {
     "lessons": 100,
@@ -60,16 +60,16 @@
     "over_generalisation_pct": 0.0,
     "regression_delta": 0,
     "prompt_tokens": 568,
-    "p95_latency_ms": 0.07
+    "p95_latency_ms": 14.87
   },
   {
     "lessons": 100,
     "agent": "B: Naive Prompt-Append",
-    "generalisation_pct": 100.0,
-    "over_generalisation_pct": 100.0,
+    "generalisation_pct": 60.0,
+    "over_generalisation_pct": 60.0,
     "regression_delta": 1,
-    "prompt_tokens": 3405,
-    "p95_latency_ms": 1.849
+    "prompt_tokens": 3670,
+    "p95_latency_ms": 81.497
   },
   {
     "lessons": 100,
@@ -78,6 +78,6 @@
     "over_generalisation_pct": 0.0,
     "regression_delta": 0,
     "prompt_tokens": 568,
-    "p95_latency_ms": 12.788
+    "p95_latency_ms": 12.343
   }
 ]
