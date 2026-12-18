@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "../../../shared/portal.css";
 
 export const metadata: Metadata = {
   title: "LoomCommerce · Shopping Concierge",

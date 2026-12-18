@@ -1,4 +1,6 @@
 "use client";
+import { QRCodeSVG } from "qrcode.react";
+import { Portal } from "../../../shared/Portal";
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -84,6 +86,12 @@ export default function AdminConsolePage() {
   const [sourceRefs, setSourceRefs] = useState("ops-policy-sheet");
   const [restrictions,setRestrictions]=useState<any[]>([]);
   const [searchSubject,setSearchSubject]=useState("");
+  const draftId=React.useRef<number|null>(null);
+  const [useStrategy,setUseStrategy]=useState(false);
+  const [drafting,setDrafting]=useState(false);
+  const [fields,setFields]=useState<Record<string,string>>({});
+  const splitList=(key:string)=>(fields[key]||"").split(",").map(s=>s.trim()).filter(Boolean);
+
   const [extraAliases, setExtraAliases] = useState("");
   const [previewResult, setPreviewResult] = useState<any>(null);
   const [replaceAck, setReplaceAck] = useState(false);
@@ -197,6 +205,8 @@ export default function AdminConsolePage() {
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
+    if(signingIn) return;
+    setSigningIn(true);
     setAuthError("");
     try {
       const res = await adminFetch<{ destination: string; user: AdminUser }>(pendingGoogle?"/api/v1/auth/staff/verify":"/api/v1/auth/login", null, {
@@ -221,7 +231,7 @@ export default function AdminConsolePage() {
       await loadAll("session");
     } catch (err: any) {
       setAuthError(err.message || "Login failed");
-    }
+    } finally { setSigningIn(false); }
   }
 
   async function logout() {
@@ -239,13 +249,13 @@ export default function AdminConsolePage() {
       `/api/admin/v1/clusters/${clusterId}`,
       token
     );
-    setScopeLevel(replyOnly(res.cluster) || (!res.cluster.seller && !res.cluster.category) ? "global" : res.cluster.seller && res.cluster.category ? "seller_category" : res.cluster.seller ? "seller" : "category");
+    setScopeLevel(res.cluster.product_id && res.example_events.some(e=>e.signal_type==="missing_specification") ? "product" : replyOnly(res.cluster) || (!res.cluster.seller && !res.cluster.category) ? "global" : res.cluster.seller && res.cluster.category ? "seller_category" : res.cluster.seller ? "seller" : "category");
     setRiskLevel("normal");
     setValidUntil("");
     setSourceRefs("");
     setExtraAliases("");
     setLessonType("policy");
-    setSearchSubject("");
+    setSearchSubject("");setUseStrategy(false);setFields({});draftId.current=res.cluster.id;
     setSelectedCluster(res.cluster);
     setClusterEvents(res.example_events);
     setPreviewResult(null);
@@ -267,12 +277,15 @@ export default function AdminConsolePage() {
   async function submitResolveAndPreview(e: React.FormEvent) {
     e.preventDefault();
     if (!token || !selectedCluster) return;
+    if(checking) return;
+    setChecking(true);
     try {
       const res = await adminFetch<any>(`/api/admin/v1/clusters/${selectedCluster.id}/resolve`, token, {
         method: "POST",
         body: JSON.stringify({
           answer_text: answerText,
           search_subject: searchSubject,
+          search_rule: useStrategy?{...fields,products:splitList("products"),values:splitList("values"),evidence_units:splitList("evidence_units"),minimum:fields.minimum?Number(fields.minimum):null,maximum:fields.maximum?Number(fields.maximum):null}:null,
           lesson_type: lessonType,
           scope_level: scopeLevel,
           seller: selectedCluster.seller || "",
@@ -305,7 +318,7 @@ export default function AdminConsolePage() {
       await loadAll(token);
     } catch (err: any) {
       setBanner(`Error: ${err.message}`);
-    }
+    } finally { setChecking(false); }
   }
 
   async function runShadow() {
@@ -382,48 +395,54 @@ export default function AdminConsolePage() {
     await loadAll(token);
   }
 
-  async function setupTotp() {
-    if (!token) return;
-    const res = await adminFetch<{ secret: string; otpauth_url: string }>("/api/v1/auth/totp/setup", token, {
-      method: "POST",
-    });
-    setTotpSetup(res);
+  const [pairBusy,setPairBusy] = useState(false);
+  const [pairError,setPairError] = useState("");
+  const [checking,setChecking] = useState(false);
+  const [signingIn,setSigningIn] = useState(false);
+  function clearPairing(){
+    setTotpSetup(null);
+    setPairError("");
+    setTotpVerifyInput("");
+    setEnrollEmail("");
+    setNewPassword("");
+    setConfirmPassword("");
   }
 
-  async function confirmTotp() {
-    if(access?.auth0){
-      if(newPassword!==confirmPassword){setBanner("The two passwords do not match.");return;}
-      try{
-        await adminFetch("/api/v1/auth/staff/enroll",token,{method:"POST",body:JSON.stringify({email:enrollEmail,password:newPassword,code:totpVerifyInput})});
-        setTotpSetup(null);setNewPassword("");setConfirmPassword("");setTotpVerifyInput("");
-        setBanner("Staff password and authenticator enabled. Use a fresh code at your next sign-in.");
-      }catch(e:any){setBanner(e.message);}
+  async function setupTotp(){
+    if (!token || pairBusy || totpSetup || user?.totp_enabled) return;
+    setPairBusy(true);
+    try {
+      setTotpSetup(await adminFetch<{secret:string;otpauth_url:string}>("/api/v1/auth/totp/setup",token,{method:"POST"}));
+    } catch(e:any){ setBanner(e.message); }
+    finally { setPairBusy(false); }
+  }
+
+  async function confirmTotp(event:React.FormEvent){
+    event.preventDefault();
+    if (!token || pairBusy || !user) return;
+    if (access?.auth0 && newPassword!==confirmPassword) {
+      setPairError("The passwords do not match.");
       return;
     }
-    if (!token) return;
-    await adminFetch("/api/v1/auth/totp/verify", token, {
-      method: "POST",
-      body: JSON.stringify({ code: totpVerifyInput }),
-    });
-    setTotpSetup(null);
-    setBanner("TOTP MFA enabled for this admin account.");
+    setPairBusy(true);
+    setPairError("");
+    const body = access?.auth0 ? {email:enrollEmail.trim(),password:newPassword,code:totpVerifyInput} : {code:totpVerifyInput};
+    try {
+      await adminFetch(access?.auth0?"/api/v1/auth/staff/enroll":"/api/v1/auth/totp/verify",token,{method:"POST",body:JSON.stringify(body)});
+      clearPairing();
+      setUser({...user,totp_enabled:true});
+      setBanner("MFA enabled. Wait for the next code before signing in again.");
+    } catch(e:any){ setPairError(e.message); }
+    finally { setPairBusy(false); }
   }
 
   if (!token || !user) {
     return (
-      <main id="main-content" className="access">
-        <section className="story">
-          <strong><i aria-hidden="true">L</i> LoomCommerce</strong>
-          <div><small>Staff console</small><h1>From questions<br/>to knowledge.</h1><p>Review unanswered questions, test a scoped answer and decide when to publish.</p></div>
-          <aside><small>Example conversation</small><div>A shopper asks about exchange pickup.</div><div>Review scope  →  Test  →  Publish</div></aside>
-        </section>
-        <section className="signin">
-        <div>
-          <nav><strong>Staff console</strong>{access && <a href={access.shopper}>Storefront ↗</a>}</nav>
+      <Portal staff={true} destination={access?.shopper}>
           <h2>Team sign-in</h2>
           {access?.demo && !access.auth0 && <p className="sample">Local demo · Sample credentials are prefilled</p>}
-          {access?.sso && <a className="sso" href={API_URL+"/api/v1/auth/oidc/start?portal=staff"}>{access.auth0 ? "Continue with Google" : "Continue with single sign-on →"}</a>}
-          {access?.auth0 && <p className="mt-4 text-sm text-slate-600">{pendingGoogle?"Complete Google sign-in with your authenticator code.":"First visit? Sign in with your authorized Google account, then open Password & MFA to enable email sign-in."}</p>}
+          {access?.sso && !pendingGoogle && <a className="sso" href={API_URL+"/api/v1/auth/oidc/start?portal=staff"}>{access.auth0 ? "Continue with Google" : "Continue with single sign-on →"}</a>}
+          {access?.auth0 && <p className="mt-4 text-sm text-slate-600">{pendingGoogle?"Complete Google sign-in with your authenticator code.":"First visit? Use your staff Google account above, then open Password & MFA. The form below requires your LoomCommerce password and a code from your authenticator app."}</p>}
           {(access?.demo || access?.auth0) && <form onSubmit={handleLogin} className="mt-5 space-y-3.5">
             <div hidden={access?.auth0}>
               <label htmlFor="a-tenant" className="block text-xs font-medium uppercase text-slate-600">
@@ -472,8 +491,8 @@ export default function AdminConsolePage() {
               <input
                 id="a-totp"
                 value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                autoComplete="one-time-code" inputMode="numeric" maxLength={6} required={access?.auth0} placeholder="6-digit code"
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g,"").slice(0,6))}
+                autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required={access?.auth0} placeholder="6-digit code"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -483,7 +502,7 @@ export default function AdminConsolePage() {
               </p>
             )}
             <button
-              type="submit" disabled={!ready || !access}
+              type="submit" disabled={!ready || !access || signingIn}
               className="w-full rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-800"
             >
               {pendingGoogle?"Verify code":"Sign in to Admin Console"}
@@ -526,8 +545,7 @@ export default function AdminConsolePage() {
             </button>
           </div>
 </>}
-        </div></section>
-      </main>
+      </Portal>
     );
   }
 
@@ -575,10 +593,10 @@ export default function AdminConsolePage() {
             {(user.role === "admin" || user.role === "reviewer") && (
               <button
                 type="button"
-                onClick={()=>setupTotp().catch(err=>setBanner(err.message))}
+                disabled={user.totp_enabled || pairBusy || !!totpSetup} onClick={setupTotp}
                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
               >
-                <KeyRound className="h-3.5 w-3.5" /> {access?.auth0?"Password & MFA":"MFA"}
+                <KeyRound className="h-3.5 w-3.5" /> {user.totp_enabled?"MFA enabled":access?.auth0?"Password & MFA":"MFA"}
               </button>
             )}
             <span className="text-xs text-slate-500">{user.email.endsWith("@sso.invalid") ? "Auth0 administrator" : user.email}</span>
@@ -655,32 +673,26 @@ export default function AdminConsolePage() {
         )}
 
         {totpSetup && (
-          <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs">
-            <h2 className="font-semibold text-amber-900">Enable TOTP MFA</h2>
-            {access?.auth0 && <div className="my-3 grid gap-2 text-sm">
-              <p>Within five minutes of signing in with Google, enter your verified staff email and a new LoomCommerce password. Add the setup key below to your authenticator app. Keep the key private.</p>
-              <input aria-label="Verified staff email" type="email" autoComplete="username" className="rounded border p-2" placeholder="Verified staff email" value={enrollEmail} onChange={e=>setEnrollEmail(e.target.value)}/>
-              <input aria-label="New staff password" type="password" autoComplete="new-password" className="rounded border p-2" placeholder="New password · 15 characters minimum" value={newPassword} onChange={e=>setNewPassword(e.target.value)}/>
-              <input aria-label="Confirm staff password" type="password" autoComplete="new-password" className="rounded border p-2" placeholder="Confirm new password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/>
-              <button className="justify-self-start underline" onClick={()=>{setNewPassword("");setConfirmPassword("");setTotpVerifyInput("");setTotpSetup(null);}}>Cancel setup</button>
-            </div>}
-            <p className="mt-1">Setup key: <code className="rounded bg-white px-1.5 py-0.5">{totpSetup.secret}</code></p>
-            <div className="mt-2 flex gap-2">
-              <input
-                value={totpVerifyInput}
-                onChange={(e) => setTotpVerifyInput(e.target.value)}
-                placeholder="Enter 6-digit code"
-                className="rounded border border-amber-300 bg-white px-2.5 py-1"
-              />
-              <button
-                type="button"
-                onClick={confirmTotp}
-                className="rounded bg-indigo-700 px-3 py-1 font-medium text-white"
-              >
-                Verify & Enable
-              </button>
+          <form className="pair" onSubmit={confirmTotp}>
+            <div>
+              <h2 className="text-lg font-semibold">Connect your authenticator</h2>
+              <p>Scan this QR code in your phone’s authenticator app. Keep it private.</p>
+              <QRCodeSVG data-testid="pair-code" value={totpSetup.otpauth_url} size={176} marginSize={4}/>
+              <details><summary>Enter a setup key instead</summary><code>{totpSetup.secret}</code></details>
             </div>
-          </div>
+            <div className="space-y-3">
+              {access?.auth0 && <>
+                <p>Finish within five minutes of Google sign-in. If time runs out, sign out and sign in again.</p>
+                <label>Verified staff email<input type="email" required autoComplete="username" value={enrollEmail} onChange={e=>setEnrollEmail(e.target.value)}/></label>
+                <label>New LoomCommerce password · 15+ characters<input type="password" minLength={15} required autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
+                <label>Confirm password<input type="password" required minLength={15} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>
+              </>}
+              <label>Authenticator code<input required pattern="[0-9]{6}" autoComplete="one-time-code" inputMode="numeric" placeholder="6 digits" value={totpVerifyInput} onChange={e=>setTotpVerifyInput(e.target.value.replace(/\D/g,"").slice(0,6))}/></label>
+              {pairError && <p role="alert" className="text-red-700">{pairError}</p>}
+              <button disabled={pairBusy} type="submit" className="rounded-lg bg-indigo-700 px-4 py-2 text-white">Verify &amp; enable</button>
+              <button type="button" className="ml-4" disabled={pairBusy} onClick={clearPairing}>Cancel setup</button>
+            </div>
+          </form>
         )}
 
         {/* TAB 1: Needs Answer */}
@@ -757,7 +769,7 @@ export default function AdminConsolePage() {
             <div className="lg:col-span-7">
               {!selectedCluster ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-                  Select a gap cluster on the left to inspect redacted customer claims, research seller policies, resolve, and preview all 6 eval gates.
+                  Choose a question to write and check an answer.
                 </div>
               ) : (
                 <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -776,25 +788,18 @@ export default function AdminConsolePage() {
                       <summary className="cursor-pointer font-medium text-indigo-800">Recent conversation · Redacted</summary>
                       {selectedCluster.context.map((turn:any,index:number)=><p key={index} className="mt-2 break-words rounded-md bg-slate-50 p-2"><strong className="capitalize">{turn.role}</strong> · {turn.text}</p>)}
                     </details>}
-                    <div className="mt-2 text-xs text-slate-500">
-                      Events ({clusterEvents.length}):{" "}
-                      {clusterEvents.map((ev) => `${ev.signal_type} (turn #${ev.turn_id})`).join(" · ")}
-                    </div>
                   </div>
 
                   {["SEARCH_MISS","TRANSIENT"].includes(selectedCluster.cause_class) ? (
                     <div className="rounded-xl bg-teal-50 p-4 text-sm">
                       <strong>Review the unsuccessful search</strong>
-                      <p>Only suggest next steps. Guidance appears after a fresh search with the same filters finds no matches. Service errors cannot be published.</p>
+                      <p>Choose a hint for the same empty search or teach a strategy for related searches. Service errors cannot be published.</p>
                       {selectedCluster.cause_class==="TRANSIENT" && clusterEvents.some(e=>e.signal_type==="empty_search") && <label className="mt-3 block">Full search with original filters<input className="mt-2 block w-full rounded border p-2" value={searchSubject} onChange={e=>setSearchSubject(e.target.value)} placeholder="Enter the item, colour and budget from the conversation"/></label>}
                     </div>
                   ) : replyOnly(selectedCluster) ? (
-                    <div className="rounded-xl bg-teal-50 p-4 text-sm text-teal-950">
-                      <strong>Teach a reply or confirm the refusal</strong>
-                      <p className="mt-1">Write the answer shoppers should receive for this question. Add alternate wording below. Publishing a reply cannot enable tools or payments.</p>
-                      {clusterEvents.length>1 && <details className="mt-2"><summary>Related wording</summary>{Array.from(new Set<string>(clusterEvents.map(e=>e.canonical_question))).map(q=><p key={q} className="mt-1">{q}</p>)}</details>}
-                    </div>
+                    <p className="text-sm text-slate-600">This reply cannot enable actions or payments.</p>
                   ) :
+                  <details className="text-sm"><summary>Research a seller policy</summary>
                   <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 text-xs">
                     <div className="font-semibold text-indigo-900">Suggested answer structure</div>
                     <p className="mt-1 text-indigo-800">{selectedCluster.ai_draft}</p>
@@ -802,7 +807,7 @@ export default function AdminConsolePage() {
                       <input
                         value={researchUrl}
                         onChange={(e) => setResearchUrl(e.target.value)}
-                        placeholder="Optional seller policy URL for Firecrawl draft..."
+                        placeholder="Seller policy URL"
                         className="flex-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs"
                       />
                       <button
@@ -813,14 +818,14 @@ export default function AdminConsolePage() {
                         <FileSearch className="h-3.5 w-3.5" /> Fetch Policy
                       </button>
                     </div>
-                  </div>}
+                  </div></details>}
 
                   {/* Resolve Form */}
-                  <fieldset disabled={user.role==="viewer" || (selectedCluster.cause_class==="TRANSIENT" && !clusterEvents.some(e=>e.signal_type==="empty_search"))}>
-                  <form onSubmit={submitResolveAndPreview} className="space-y-3 text-xs">
+                  <fieldset disabled={checking || user.role==="viewer" || (selectedCluster.cause_class==="TRANSIENT" && !clusterEvents.some(e=>e.signal_type==="empty_search"))}>
+                  <form onChange={()=>{setPreviewResult(null);setReplaceAck(false)}} onSubmit={submitResolveAndPreview} className="space-y-3 text-xs">
                     <div>
                       <label htmlFor="ans-text" className="block font-semibold text-slate-700">
-                        Approved Answer (never quote live price or stock)
+                        {useStrategy?"Reviewer guidance (describe the condition and action)":"Answer for shoppers"}
                       </label>
                       <textarea
                         id="ans-text"
@@ -832,11 +837,34 @@ export default function AdminConsolePage() {
                         required
                       />
                     </div>
+                    {["SEARCH_MISS","TRANSIENT"].includes(selectedCluster.cause_class) && <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+  <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={useStrategy} onChange={e=>{setUseStrategy(e.target.checked);setPreviewResult(null)}} /> Teach a reusable search strategy</label>
+  {useStrategy && <>
+  <p className="my-2 leading-5">Describe the condition and feature above. Review every field before preview. Use comma-separated lists. Only the fields below change searches. Your note stays internal.</p>
+  <button type="button" className="mb-3 rounded-lg bg-indigo-700 px-3 py-2 text-white disabled:opacity-50" disabled={drafting || answerText.trim().length<5} onClick={async()=>{
+    const id=selectedCluster.id;
+    setDrafting(true);
+    try {
+      const draft=await adminFetch<Record<string,unknown>>(`/api/admin/v1/clusters/${id}/suggest-rule`,token,{method:"POST",body:JSON.stringify({answer_text:answerText,search_subject:searchSubject})});
+      if(draftId.current!==id)return;
+      setFields(Object.fromEntries(Object.entries(draft).map(([k,v])=>[k,Array.isArray(v)?v.join(", "):String(v??"")])));
+      setBanner("Draft ready. Verify the product scope, condition and action before preview.");
+    }catch{setBanner("No verified draft available. Enter the strategy manually.")}
+    finally{setDrafting(false)}
+  }}>{drafting?"Drafting…":"Suggest fields from guidance"}</button>
+  <div className="grid grid-cols-2 gap-3">{Object.entries({products:"Equivalent products",attribute:"Condition label",unit:"Unit for numeric range",values:"Condition phrases instead of range",minimum:"Minimum (inclusive)",maximum:"Maximum (inclusive)",search_terms:"Add these search terms",evidence:"Measurement to check",evidence_units:"Accepted measurement units"}).map(([k,label])=>
+    <label key={k} className="font-medium">{label}<input className="mt-1 block w-full rounded-lg border p-2" type={["minimum","maximum"].includes(k)?"number":"text"} step="any" required={["products","attribute","evidence","evidence_units"].includes(k)||(!fields.values?.trim()&&["unit","minimum","maximum"].includes(k))} value={fields[k]??""} onChange={e=>{setFields({...fields,[k]:e.target.value});setPreviewResult(null)}}/></label>)}</div>
+  <p className="mt-3">Keep the shopper’s filters and check current results. Show measurements where listed and flag unverified suitability.</p>
+  </>}
+</div>}
+                    {selectedCluster.product_overview && <p className="rounded-lg bg-indigo-50 p-3 text-indigo-900">Verify features for this exact product. This answer applies to equivalent feature questions for this listing only. Price and stock still come from the seller.</p>}
+                    <p className="text-slate-600">{scopeLevel==="product"?"Only this product":scopeLevel==="global"?"Across this store":"Applies to "+[scopeLevel.includes("seller")&&selectedCluster.seller,scopeLevel.includes("category")&&selectedCluster.category].filter(Boolean).join(" · ")} · Leave out live prices and stock.</p>
+                    <details className="space-y-3 rounded-lg border p-3"><summary className="font-medium text-slate-700">Review settings</summary>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div>
                         <label className="block font-semibold text-slate-700">Lesson Type</label>
                         <select
-                          disabled={replyOnly(selectedCluster)} value={lessonType}
+                          disabled={replyOnly(selectedCluster)||selectedCluster.product_overview} value={lessonType}
                           onChange={(e) => setLessonType(e.target.value)}
                           className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
                         >
@@ -849,7 +877,7 @@ export default function AdminConsolePage() {
                       <div>
                         <label className="block font-semibold text-slate-700">Scope</label>
                         <select
-                          disabled={replyOnly(selectedCluster)} value={scopeLevel}
+                          disabled={replyOnly(selectedCluster)||selectedCluster.product_overview} value={scopeLevel}
                           onChange={(e) => setScopeLevel(e.target.value)}
                           className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
                         >
@@ -885,7 +913,7 @@ export default function AdminConsolePage() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {scopeLevel.includes("seller") && <label>Seller<input required className="mt-1 w-full rounded-lg border p-2" value={selectedCluster.seller || ""} onChange={e=>setSelectedCluster({...selectedCluster,seller:e.target.value})}/></label>}
                       {scopeLevel.includes("category") && <label>Category<input required className="mt-1 w-full rounded-lg border p-2" value={selectedCluster.category || ""} onChange={e=>setSelectedCluster({...selectedCluster,category:e.target.value})}/></label>}
-                      {scopeLevel==="product" && <label>Product ID<input required type="number" min="1" className="mt-1 w-full rounded-lg border p-2" value={selectedCluster.product_id || ""} onChange={e=>setSelectedCluster({...selectedCluster,product_id:Number(e.target.value)})}/></label>}
+                      {scopeLevel==="product" && <label>Product ID<input readOnly={selectedCluster.product_overview} required type="number" min="1" className="mt-1 w-full rounded-lg border p-2" value={selectedCluster.product_id || ""} onChange={e=>setSelectedCluster({...selectedCluster,product_id:Number(e.target.value)})}/></label>}
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
@@ -909,12 +937,22 @@ export default function AdminConsolePage() {
                       </div>
                     </div>
 
-                    <button
-                      type="submit"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
-                    >
-                      <Eye className="h-4 w-4" /> Extract Lesson & Preview 6 Release Gates
-                    </button>
+                    </details>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="submit"
+                        disabled={checking}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
+                      >
+                        <Eye className="h-4 w-4" />
+                        {checking ? "Checking answer across 160-case gate…" : "Check answer"}
+                      </button>
+                      {banner && (
+                        <span role="status" className={`text-xs font-medium ${banner.startsWith("Error:") ? "text-red-700" : "text-indigo-800"}`}>
+                          {banner}
+                        </span>
+                      )}
+                    </div>
                   </form></fieldset>
 
                   {/* Preview Gates & Release Controls */}
@@ -922,14 +960,14 @@ export default function AdminConsolePage() {
                     <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold text-slate-900">
-                          Release Preview · Entry #{previewResult.knowledge_entry_id}
+                          Answer review
                         </h3>
                         <span
                           className={`rounded-full px-3 py-0.5 text-xs font-bold ${
                             previewResult.passed ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
                           }`}
                         >
-                          {previewResult.passed ? "ALL 6 GATES PASSED" : "BLOCKED BY GATES"}
+                          {previewResult.passed ? "All checks passed" : "Needs changes"}
                         </span>
                       </div>
 
@@ -960,6 +998,7 @@ export default function AdminConsolePage() {
                         </div>
                       )}
 
+                      <details open={!previewResult.passed} className="space-y-3 text-sm"><summary>Test results and rollout options</summary>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {previewResult.gate_results.map((g: any) => (
                           <div key={g.gate} className="flex items-start gap-2 rounded-lg bg-white p-2.5 text-xs shadow-2xs">
@@ -981,12 +1020,12 @@ export default function AdminConsolePage() {
                       <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
                         <div className="rounded-lg bg-white p-3">
                           <div className="font-semibold text-slate-800">
-                            Paraphrase & Hinglish Cases ({previewResult.scores.paraphrase_cases.length})
+                            Replay questions and answers ({previewResult.scores.paraphrase_cases.length})
                           </div>
                           <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
                             {previewResult.scores.paraphrase_cases.map((pc: any, i: number) => (
                               <li key={i} className="flex items-center justify-between gap-2">
-                                <span className="truncate">{pc.question}</span>
+                                <span className="min-w-0 break-words">{pc.question}<span className="block text-slate-600">{pc.final_reply}</span></span>
                                 <span className={pc.passed ? "font-semibold text-emerald-700" : "text-red-700"}>
                                   {pc.passed ? "PASS" : "FAIL"}
                                 </span>
@@ -1044,7 +1083,7 @@ export default function AdminConsolePage() {
                           className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800 disabled:opacity-50"
                         >
                           2. Canary (20%)
-                        </button>
+                        </button></div></details><div>
                         <button
                           type="button"
                           onClick={() =>
@@ -1059,7 +1098,7 @@ export default function AdminConsolePage() {
                           }
                           className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                         >
-                          3. Publish Active
+                          Publish answer
                         </button>
                       </div>
                     </div>
@@ -1290,7 +1329,7 @@ export default function AdminConsolePage() {
                 Offline learning experiment
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Synthetic comparison at 10, 50 and 100 lessons. Baseline scores and delays are simulated. The governed run measures retrieval on a small fixture set, excluding network and model time.
+                Measured end-to-end AgentOrchestrator execution at 10, 50 and 100 lessons across unseen held-out phrasings (including teen backpack behaviour transfer, Hinglish paraphrases, and adult / cross-seller negative controls).
               </p>
 
               <div className="mt-4 overflow-x-auto">
