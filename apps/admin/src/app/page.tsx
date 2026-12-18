@@ -287,7 +287,7 @@ export default function AdminConsolePage() {
         body: JSON.stringify({
           answer_text: answerText,
           search_subject: searchSubject,
-          search_rule: useStrategy?{...fields,products:splitList("products"),values:splitList("values"),evidence_units:splitList("evidence_units"),minimum:fields.minimum?Number(fields.minimum):null,maximum:fields.maximum?Number(fields.maximum):null}:null,
+          search_rule: useStrategy?{...fields,products:splitList("products"),values:splitList("values"),evidence_units:splitList("evidence_units"),evidence_terms:splitList("evidence_terms"),evidence_minimum:fields.evidence_minimum?Number(fields.evidence_minimum):null,minimum:fields.minimum?Number(fields.minimum):null,maximum:fields.maximum?Number(fields.maximum):null}:null,
           calculate_return_window:calculateReturn && lessonType==="policy" && scopeLevel==="seller_category",
           lesson_type: lessonType,
           scope_level: scopeLevel,
@@ -855,9 +855,9 @@ export default function AdminConsolePage() {
     }catch{setBanner("No verified draft available. Enter the strategy manually.")}
     finally{setDrafting(false)}
   }}>{drafting?"Drafting…":"Suggest fields from guidance"}</button>
-  <div className="grid grid-cols-2 gap-3">{Object.entries({products:"Equivalent products",attribute:"Condition label",unit:"Unit for numeric range",values:"Condition phrases instead of range",minimum:"Minimum (inclusive)",maximum:"Maximum (inclusive)",search_terms:"Add these search terms",evidence:"Measurement to check",evidence_units:"Accepted measurement units"}).map(([k,label])=>
-    <label key={k} className="font-medium">{label}<input className="mt-1 block w-full rounded-lg border p-2" type={["minimum","maximum"].includes(k)?"number":"text"} step="any" required={["products","attribute","evidence","evidence_units"].includes(k)||(!fields.values?.trim()&&["unit","minimum","maximum"].includes(k))} value={fields[k]??""} onChange={e=>{setFields({...fields,[k]:e.target.value});setPreviewResult(null)}}/></label>)}</div>
-  <p className="mt-3">Keep the shopper’s filters and check current results. Show measurements where listed and flag unverified suitability.</p>
+  <div className="grid grid-cols-2 gap-3">{Object.entries({products:"Equivalent products",attribute:"Condition label",unit:"Unit for numeric range",values:"Condition phrases instead of range",minimum:"Minimum (inclusive)",maximum:"Maximum (inclusive)",search_terms:"Add these search terms",evidence:"Measurement to check",evidence_units:"Accepted measurement units",evidence_terms:"Exact listing phrases (text evidence)",evidence_minimum:"Minimum measurement (optional)"}).map(([k,label])=>
+    <label key={k} className="font-medium">{label}<input className="mt-1 block w-full rounded-lg border p-2" type={["minimum","maximum","evidence_minimum"].includes(k)?"number":"text"} step="any" required={["products","attribute","evidence"].includes(k)||(!fields.values?.trim()&&["unit","minimum","maximum"].includes(k))||(k==="evidence_units"&&!fields.evidence_terms?.trim())||(k==="evidence_terms"&&!fields.evidence_units?.trim())} value={fields[k]??""} onChange={e=>{setFields({...fields,[k]:e.target.value});setPreviewResult(null)}}/></label>)}</div>
+  <p className="mt-3">Keep the shopper’s filters. Choose numeric units or exact listing phrases, then show evidence and flag unverified suitability.</p>
   </>}
 </div>}
                     {selectedCluster.product_overview && <p className="rounded-lg bg-indigo-50 p-3 text-indigo-900">Verify features for this exact product. This answer applies to equivalent feature questions for this listing only. Price and stock still come from the seller.</p>}

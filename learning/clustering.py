@@ -13,7 +13,6 @@ from core.guardrails import redact_pii
 from providers.embeddings.interface import cosine_similarity
 from providers.embeddings.local_multilingual import get_embedding_provider, matched_policy_concepts
 
-CANONICAL_CATEGORIES = frozenset({"footwear", "electronics", "apparel"})
 SCOPE_INDEPENDENT_CAUSES = frozenset(
     {"TOOL_MISSING", "OUT_OF_SCOPE", "AMBIGUOUS", "ASR_ERROR", "POLICY_REFUSAL"}
 )
@@ -56,7 +55,7 @@ def _scope_compatible(
         return False
     cl_cat = (cl.category or "").strip().lower()
     in_cat = (category or "").strip().lower()
-    if cl_cat in CANONICAL_CATEGORIES and in_cat in CANONICAL_CATEGORIES and cl_cat != in_cat:
+    if cl_cat and in_cat and cl_cat != in_cat and not (product_id and cl.product_id == product_id):
         return False
     return True
 
@@ -156,10 +155,35 @@ async def find_or_create_cluster(
                     return ("recipient", age, tuple(sorted(words(without_colours(subject)))), size)
 
                 key = context_key
-            if not key(canonical_question) or key(canonical_question) != key(
-                cl.representative_question
-            ):
+            left, right = key(canonical_question), key(cl.representative_question)
+            if not left or not right:
                 continue
+            if left != right:
+                # Keep prices, sizes, colours and numerical conditions intact.
+                # A search with the same constraints and a sufficiently specific
+                # shared subject can group with a more conversational wording.
+                if (
+                    cause_class != "SEARCH_MISS"
+                    or len(left) != 4
+                    or len(right) != 4
+                    or not isinstance(left[0], tuple)
+                    or not isinstance(right[0], tuple)
+                ):
+                    continue
+                from providers.catalog.query import colours
+
+                a, b = set(left[0]), set(right[0])
+                shared = a & b
+                if (
+                    left[1:] != right[1:]
+                    or set(colours(canonical_question)) != set(colours(cl.representative_question))
+                    or {w for w in a if w.isdigit()} != {w for w in b if w.isdigit()}
+                    or len(shared) < 3
+                    or not (a <= b or b <= a)
+                    or len(shared) / len(a | b) < 0.5
+                    or {"not", "without", "except", "avoid", "exclude"} & (a ^ b)
+                ):
+                    continue
             sim = 1.0
         else:
             sim = cosine_similarity(q_vec, cl.embedding or [])

@@ -57,6 +57,8 @@ async def suggest(question, guidance, tenant):
         bounds = {float(x) for x in re.findall(r"\b\d+(?:\.\d+)?\b", guidance)}
         if not rule.values and not {rule.minimum, rule.maximum}.issubset(bounds):
             return None
+        if rule.evidence_minimum is not None and rule.evidence_minimum not in bounds:
+            return None
         return rule
     except (ValueError, RuntimeError, TimeoutError, TypeError, KeyError):
         return None

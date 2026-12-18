@@ -47,7 +47,18 @@ class SearchRule(BaseModel):
     maximum: float | None = Field(default=None, ge=0, le=100000)
     values: list[str] = Field(default_factory=list, max_length=10)
     evidence: str = Field(min_length=2, max_length=48)
-    evidence_units: list[str] = Field(min_length=1, max_length=8)
+    evidence_units: list[str] = Field(default_factory=list, max_length=8)
+    evidence_terms: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Exact affirmative listing phrases to check instead of numeric units.",
+    )
+    evidence_minimum: float | None = Field(
+        default=None,
+        ge=0,
+        le=100000,
+        description="Optional minimum listed measurement explicitly authorized by the reviewer.",
+    )
     search_terms: str = Field(default="", max_length=36)
 
     @model_validator(mode="after")
@@ -58,10 +69,15 @@ class SearchRule(BaseModel):
             *self.values,
             self.evidence,
             *self.evidence_units,
+            *self.evidence_terms,
             self.unit,
             self.search_terms,
         ]:
-            if label == "" and label not in self.products + self.values + self.evidence_units:
+            if (
+                label == ""
+                and label
+                not in self.products + self.values + self.evidence_units + self.evidence_terms
+            ):
                 continue
             if (
                 not re.fullmatch(r"[^\W\d_][\w -]{0,47}", label)
@@ -75,6 +91,10 @@ class SearchRule(BaseModel):
                 )
             ):
                 raise ValueError("Use short product, condition and evidence labels only.")
+        if bool(self.evidence_units) == bool(self.evidence_terms):
+            raise ValueError("Choose either numeric evidence units or listing phrases.")
+        if self.evidence_minimum is not None and not self.evidence_units:
+            raise ValueError("A minimum measurement requires numeric evidence units.")
         if self.values:
             if self.minimum is not None or self.maximum is not None or self.unit:
                 raise ValueError("Choose either phrases or a numeric range.")
@@ -153,23 +173,80 @@ class SearchRule(BaseModel):
         return constrained(subject, lo, hi, size)
 
     def measurements(self, p):
-        units = "|".join(map(re.escape, self.evidence_units))
-        return list(
-            dict.fromkeys(
-                re.findall(
-                    r"\b\d{1,4}(?:\.\d+)?\s*(?:" + units + r")\b",
-                    p.name + " " + p.description,
-                    re.I,
+        listing = p.name + " " + p.description
+        if self.evidence_terms:
+            found = []
+            for phrase in self.evidence_terms:
+                hits = list(
+                    re.finditer(r"(?<![\w-])" + re.escape(phrase) + r"(?![\w-])", listing, re.I)
                 )
+                if hits and not any(
+                    re.search(
+                        r"\b(?:no|not|non|without|never|incompatible|unsupported)\b(?:\s+\w+){0,3}\s*$",
+                        listing[max(0, m.start() - 55) : m.start()],
+                        re.I,
+                    )
+                    or re.match(r"\s+(?:not|unsupported|unavailable)\b", listing[m.end() :], re.I)
+                    for m in hits
+                ):
+                    found.append(hits[0][0])
+            return found[:3]
+        units = "|".join(map(re.escape, self.evidence_units))
+        pattern = r"\b\d{1,4}(?:\.\d+)?\s*(?:" + units + r")\b"
+        if self.evidence_minimum is not None:
+            # A unit can describe multiple features in a listing. Require the
+            # reviewed measurement label next to a numeric reading.
+            label = r"(?<!\w)" + re.escape(self.evidence) + r"(?!\w)"
+            pattern = (
+                r"(?:"
+                + label
+                + r"\s*[:=-]?\s*("
+                + pattern
+                + r")|("
+                + pattern
+                + r")\s*"
+                + label
+                + r"\b)"
             )
-        )[:3]
+            readings = [a or b for a, b in re.findall(pattern, listing, re.I)]
+        else:
+            readings = re.findall(pattern, listing, re.I)
+        return list(dict.fromkeys(readings))[:3]
+
+    def minimum_status(self, readings):
+        if not readings or self.evidence_minimum is None:
+            return None
+        values = [float(re.match(r"\d+(?:\.\d+)?", reading)[0]) for reading in readings]
+        if all(value >= self.evidence_minimum for value in values):
+            return "meets reviewed minimum"
+        if all(value < self.evidence_minimum for value in values):
+            return "below reviewed minimum"
+        return "mixed readings, check exact variant"
+
+    def rank_products(self, products):
+        if not self.evidence_terms and self.evidence_minimum is None:
+            return products
+
+        def priority(product):
+            readings = self.measurements(product)
+            if self.evidence_terms:
+                return 0 if readings else 1
+            status = self.minimum_status(readings)
+            if status == "meets reviewed minimum":
+                return 0
+            return 2 if status == "below reviewed minimum" else 1
+
+        return sorted(products, key=priority)
 
     def explain(self, products):
         found = []
         for i, p in enumerate(products[:5], 1):
             readings = self.measurements(p)
             if readings:
-                found.append(f"option {i} ({', '.join(readings)})")
+                detail = ", ".join(readings)
+                if status := self.minimum_status(readings):
+                    detail += "; " + status
+                found.append(f"option {i} ({detail})")
         evidence = (
             ("Listed " + self.evidence + " for " + ", ".join(found) + ".")
             if found

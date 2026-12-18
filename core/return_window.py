@@ -13,6 +13,14 @@ ELAPSED = re.compile(
 )
 
 
+# A question such as "Can I return this after 8 days?" is conditional:
+# the customer has not explicitly reported a delivery date.
+CONDITIONAL_ELAPSED = re.compile(
+    r"\b(?:returns?|returned|returning)\b[^.!?]{0,60}?\bafter\s+(\d{1,4})\s+(?:calendar )?days?\b",
+    re.I,
+)
+
+
 def reviewed_days(text):
     match = WINDOW.match(text.strip())
     if (
@@ -41,8 +49,9 @@ def timing_note(question, entries, cited_ids):
     ):
         return ""
     matches = list(ELAPSED.finditer(question))
+    conditional = list(CONDITIONAL_ELAPSED.finditer(question)) if not matches else []
     if (
-        len(matches) != 1
+        len(matches or conditional) != 1
         or len(re.findall(r"\d+", question)) != 1
         or re.search(
             r"\b(?:not|almost|about|over|more|less|business|working|roughly|nearly|around|weeks?|months?)\b|[-−]\d",
@@ -51,11 +60,16 @@ def timing_note(question, entries, cited_ids):
         )
     ):
         return ""
-    elapsed = int(matches[0][1] or matches[0][2])
+    elapsed = int(matches[0][1] or matches[0][2]) if matches else int(conditional[0][1])
     if elapsed == limit:
         result = "That is the stated day limit. Check the exact cutoff with the seller."
     elif elapsed < limit:
         result = "That is inside the stated time window."
     else:
         result = "That is outside the stated time window."
-    return f" You reported {elapsed} days since delivery. {result} Other conditions may apply. Only the seller can confirm eligibility."
+    intro = (
+        f"If you mean {elapsed} days since delivery:"
+        if conditional
+        else f"You reported {elapsed} days since delivery."
+    )
+    return f" {intro} {result} Other conditions may apply. Only the seller can confirm eligibility."

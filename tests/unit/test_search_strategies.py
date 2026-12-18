@@ -301,3 +301,62 @@ def test_window_requires_unambiguous_report():
         assert not timing_note(q, [item], [2])
     for ids in [[], [2, 3], [4]]:
         assert not timing_note("Return? Delivered 3 days ago", [item], ids)
+
+
+def test_listing_evidence_modes_and_prioritization():
+    numeric = SearchRule(
+        **{
+            **PHRASE,
+            "evidence": "memory",
+            "evidence_units": ["GB"],
+            "evidence_minimum": 16,
+        }
+    )
+
+    def listing(description):
+        return SimpleNamespace(name="Sample", description=description)
+
+    below = listing("8 GB memory and 512 GB storage")
+    unrelated = listing("512 GB storage")
+    above = listing("Memory: 32 GB, 512 GB SSD")
+    assert numeric.rank_products([below, unrelated, above]) == [above, unrelated, below]
+    assert "below reviewed minimum" in numeric.explain([below])
+    assert "meets reviewed minimum" in numeric.explain([above])
+    assert "couldn't verify memory" in numeric.explain([listing("128 GB VRAM, no stated memory")])
+
+    textual = SearchRule(
+        **{
+            **PHRASE,
+            "evidence": "weather protection",
+            "evidence_units": [],
+            "evidence_terms": ["water resistant"],
+        }
+    )
+    affirmative = listing("Water resistant enclosure")
+    assert textual.rank_products([unrelated, affirmative]) == [affirmative, unrelated]
+    assert "Listed weather protection" in textual.explain([affirmative])
+    for description in (
+        "Not water resistant",
+        "Non-water resistant",
+        "Water resistant not supported",
+        "Indoor use only",
+    ):
+        assert "couldn't verify weather protection" in textual.explain([listing(description)])
+    with pytest.raises(ValueError):
+        SearchRule(**{**PHRASE, "evidence_terms": ["water resistant"]})
+
+
+def test_conditional_return_timing():
+    from core.return_window import timing_note
+
+    item = dict(
+        id=2,
+        statement="Returns are accepted within 12 days of delivery.",
+        scope=dict(seller="A", category="B", return_window_days=12),
+    )
+    assert "If you mean 8 days since delivery" in timing_note(
+        "Can I return it after 8 days?", [item], [2]
+    )
+    assert "inside" in timing_note("Can I return it after 8 days?", [item], [2])
+    assert "outside" in timing_note("Can I return it after 19 days?", [item], [2])
+    assert not timing_note("Can I return it after about 8 days?", [item], [2])

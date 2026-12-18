@@ -802,6 +802,9 @@ class AgentOrchestrator:
                         ms=res.ms,
                         products=len(res.products),
                     )
+                    if strategy and res.tool == "search_products":
+                        res.products = strategy[1].rank_products(res.products)
+                        res.result["products"] = [p.model_dump() for p in res.products]
                     if decision.colours and res.tool == "search_products":
                         distinct = {}
                         for p in res.products:

@@ -875,7 +875,7 @@ async def decide(text, state, selected, session_id):
     if (
         SHOP.search(q) or re.search(r"\b(?:purchase link for|compare .+ and)\b", q)
     ) and not re.search(
-        r"\b(?:build|create|develop|program|write|code|design|make|explain|teach|website|story|joke|recipe|solve|calculate|translate|weather|who|what is the capital)\b",
+        r"\b(?:build|create|develop|program|write|code|design|make|explain|teach|website|story|joke|recipe|solve|calculate|translate|weather|what is the capital|find out who|tell me who)\b|^who\b",
         q,
     ):
         if previous and lo is None and hi is None and state.get("search_max") is not None:
