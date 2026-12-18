@@ -710,3 +710,521 @@ async def test_search_group_and_learn_across_word_order(isolated_db, monkeypatch
                 await _send_chat(client, token, "Find black sneaker shoes between 2001 and 3999")
             )["reply"]
         )
+
+
+@pytest.mark.asyncio
+async def test_strategy_transfer(isolated_db, monkeypatch):
+    from core import orchestrator
+    from providers.catalog.interface import ProductItem
+    from providers.catalog.mock_catalog import MockCatalogProvider
+
+    queries = []
+
+    async def search(self, tenant_id, query, filters):
+        subject, _, _, _ = parse(query)
+        queries.append(parse(query))
+        if len(queries) == 1:
+            return []
+        shade = "Blue" if "blue" in subject else "Red"
+        return [
+            ProductItem(
+                id=301 if shade == "Blue" else 302,
+                sku="demo",
+                name=subject + " 23L",
+                description="",
+                seller="Test",
+                category="Travel",
+                colour=shade,
+                brand="Sample",
+                sizes_uk=[],
+                price_inr=1499,
+                stock=1,
+                image_url="",
+                purchase_url="",
+            )
+        ]
+
+    monkeypatch.setattr(MockCatalogProvider, "search", search)
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        token = await _login(client, "priya@loom.demo", "shopper-demo-pass-2026")
+        admin = await _login(client, "admin@loom.demo", "admin-demo-pass-2026")
+        h = {"Authorization": f"Bearer {admin}"}
+
+        async def ask(q):
+            return await _send_chat(client, token, q)
+
+        first = await ask("15 year old kid red college bag under 2000")
+        queue = (await client.get("/api/admin/v1/dashboard", headers=h)).json()["questions"][
+            "clusters"
+        ]
+        assert queue, first["reply"]
+        gap = queue[0]
+        lesson = "For ages 13 to 17 search for adjustable straps and check capacity in litres."
+        spec = dict(
+            products=["bag", "backpack"],
+            attribute="recipient age",
+            unit="years",
+            minimum=13,
+            maximum=17,
+            evidence="capacity",
+            evidence_units=["L", "litres"],
+            search_terms="adjustable",
+        )
+        transfer = "a blue backpack for my 16 year old daughter"
+        baseline = await ask(transfer)
+        with monkeypatch.context() as m:
+            assemble = orchestrator.assemble_prompt
+
+            def append(**kwargs):
+                result = assemble(**kwargs)
+                result.system_prompt += "\n" + lesson
+                return result
+
+            m.setattr(orchestrator, "assemble_prompt", append)
+            naive = await ask(transfer)
+        for turn in (baseline, naive):
+            assert turn["products"] and "Suitability" not in turn["reply"], turn["reply"]
+        assert all("adjustable" not in q[0] for q in queries)
+        created = await client.post(
+            f"/api/admin/v1/clusters/{gap['id']}/resolve",
+            headers=h,
+            json=dict(
+                lesson_type="policy", scope_level="global", answer_text=lesson, search_rule=spec
+            ),
+        )
+        assert created.status_code == 200, (gap, created.text)
+        path = f"/api/admin/v1/knowledge/{created.json()['knowledge_entry_id']}"
+        preview = (await client.post(path + "/preview", headers=h)).json()
+        assert preview["passed"], (preview["gate_results"], preview["scores"]["paraphrase_cases"])
+        assert len(preview["scores"]["golden_cases"]) >= 160
+        print(
+            "Golden before / after",
+            preview["scores"]["golden_before"],
+            preview["scores"]["golden_after"],
+        )
+        assert preview["scores"]["golden_regressions"] == 0
+        active = await client.post(path + "/activate", headers=h, json={})
+        assert active.is_success, active.text
+        for q, shade, cap in [
+            (transfer, "blue", None),
+            ("red college bag under 1800 for my 15 year old son", "red", 1799),
+            ("Find a red bag for age 15 under ₹2,000", "red", 1999),
+            ("Find a red bag for my 15-year-old son on a ₹1,800 budget", "red", 1800),
+            ("mere 15 saal ke bete ke liye laal college bag 1800 ke andar dikhao", "red", 1800),
+        ]:
+            result = await ask(q)
+            subject, _, hi, _ = queries[-1]
+            assert shade in subject and hi == cap and "adjustable" in subject, (
+                q,
+                queries[-1],
+                result["reply"],
+            )
+            assert not any(x in subject for x in ("daughter", "year", "15", "16", "saal", "age"))
+            assert (
+                "23L" in result["reply"]
+                and "unverified" in result["reply"]
+                and lesson not in result["reply"]
+            ), result["reply"]
+            assert result["products"][0]["colour"].lower() == shade
+        for q in (
+            "blue backpack for an adult",
+            "blue backpack for age 18",
+            "red shoes for age 15",
+            "make a payment",
+        ):
+            result = await ask(q)
+            assert "Suitability" not in result["reply"] and "adjustable" not in queries[-1][0]
+        assert (await client.post(path + "/rollback", headers=h, json={})).is_success
+        assert "Suitability" not in (await ask(transfer))["reply"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "spec,question,transfer,control",
+    [
+        (
+            dict(
+                products=["desk", "workstation"],
+                attribute="user height",
+                unit="cm",
+                minimum=160,
+                maximum=185,
+                search_terms="adjustable",
+                evidence="height range",
+                evidence_units=["cm"],
+            ),
+            "Find a desk for 172 cm",
+            "show a workstation for 181 cm under 8500",
+            "find a desk for 190 cm",
+        ),
+        (
+            dict(
+                products=["headphones", "earbuds"],
+                attribute="travel use",
+                values=["commuting", "train travel"],
+                search_terms="wireless",
+                evidence="battery life",
+                evidence_units=["hours", "h"],
+            ),
+            "find headphones for commuting",
+            "show earbuds for train travel under 8500",
+            "show headphones for gaming",
+        ),
+    ],
+)
+async def test_strategy_other_domains(isolated_db, monkeypatch, spec, question, transfer, control):
+    from providers.catalog.mock_catalog import MockCatalogProvider
+
+    calls = []
+
+    async def empty(self, tenant_id, query, filters):
+        calls.append(parse(query))
+        return []
+
+    monkeypatch.setattr(MockCatalogProvider, "search", empty)
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        shopper = await _login(client, "priya@loom.demo", "shopper-demo-pass-2026")
+        admin = await _login(client, "admin@loom.demo", "admin-demo-pass-2026")
+        headers = {"Authorization": f"Bearer {admin}"}
+        await _send_chat(client, shopper, question)
+        gap = (await client.get("/api/admin/v1/clusters", headers=headers)).json()["clusters"][0]
+        endpoint = f"/api/admin/v1/clusters/{gap['id']}/resolve"
+        body = dict(
+            answer_text="Check the requested measurement against the current seller description.",
+            scope_level="global",
+            lesson_type="policy",
+            search_rule=spec,
+        )
+        assert (
+            await client.post(endpoint, json=body, headers={"Authorization": f"Bearer {shopper}"})
+        ).status_code == 403
+        draft = await client.post(endpoint, json=body, headers=headers)
+        assert draft.is_success, draft.text
+        path = f"/api/admin/v1/knowledge/{draft.json()['knowledge_entry_id']}"
+        scores = (await client.post(path + "/preview", headers=headers)).json()
+        assert scores["passed"], [
+            r for r in scores["scores"]["paraphrase_cases"] if not r["passed"]
+        ] or scores["gate_results"]
+        assert (await client.post(path + "/activate", headers=headers, json={})).is_success
+        result = await _send_chat(client, shopper, transfer)
+        assert spec["search_terms"] in calls[-1][0] and calls[-1][2] == 8499
+        assert (
+            "couldn't verify " + spec["evidence"] in result["reply"]
+            and "unverified" in result["reply"]
+        )
+        assert body["answer_text"] not in result["reply"]
+        await _send_chat(client, shopper, question)
+        clusters = (await client.get("/api/admin/v1/clusters", headers=headers)).json()["clusters"]
+        assert any(c["count"] >= 2 and c["cause_class"] == "SEARCH_MISS" for c in clusters), (
+            clusters
+        )
+        result = await _send_chat(client, shopper, control)
+        assert spec["search_terms"] not in calls[-1][0] and "Suitability" not in result["reply"]
+
+
+@pytest.mark.asyncio
+async def test_feature_review_lifecycle(isolated_db):
+    from core.db.models import KnowledgeEntry, Product
+    from core.db.session import get_db_context
+
+    title = "Apple MacBook AIR M2 - (8 GB/256 GB SSD/Mac OS Monterey) MLY33HN/A"
+    async with get_db_context(tenant_id="demo-store") as db:
+        p = await db.get(Product, 1)
+        p.name = title
+        p.category = "mac"
+        p.description = "Seller details · Color — Midnight · Rating — 4.7/5 (14915 ratings)"
+        p.price_inr = 89900
+        p2 = await db.get(Product, 2)
+        p2.description = "Seller details · Color — Blue"
+        await db.commit()
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        shopper = await _login(client, "priya@loom.demo", "shopper-demo-pass-2026")
+        admin = await _login(client, "admin@loom.demo", "admin-demo-pass-2026")
+        h = {"Authorization": f"Bearer {admin}"}
+
+        async def queue():
+            return (await client.get("/api/admin/v1/dashboard", headers=h)).json()["questions"][
+                "clusters"
+            ]
+
+        async def assert_no_gap(tid):
+            from sqlalchemy import select
+
+            from core.db.models import GapEvent
+
+            async with get_db_context(tenant_id="demo-store") as db:
+                assert not await db.scalar(select(GapEvent.id).where(GapEvent.turn_id == tid))
+
+        async def teach(gap, answer, pid=None):
+            created = await client.post(
+                f"/api/admin/v1/clusters/{gap['id']}/resolve",
+                headers=h,
+                json={
+                    "lesson_type": "policy",
+                    "scope_level": "product" if pid else "global",
+                    "answer_text": answer,
+                    "product_id": pid,
+                },
+            )
+            assert created.is_success, created.text
+            eid = created.json()["knowledge_entry_id"]
+            path = f"/api/admin/v1/knowledge/{eid}"
+            preview = (await client.post(path + "/preview", headers=h)).json()
+            assert preview["passed"], [
+                p for p in preview["scores"]["paraphrase_cases"] if not p["passed"]
+            ] or preview["gate_results"]
+            active = await client.post(path + "/activate", headers=h, json={})
+            assert active.is_success, active.text
+            return eid, path
+
+        questions = [
+            "what qualities this mac have ?",
+            "what are the qualities of this mac ?",
+            "what is the qualities of this mac ?",
+        ]
+        await _send_chat(client, shopper, questions[2])
+        gap = next(g for g in await queue() if g["cause_class"] == "AMBIGUOUS")
+        guidance = "Sorry, we can’t tell its qualities. Check the seller’s page."
+        eid, path = await teach(gap, guidance)
+        cid = None
+        for q in questions:
+            turn = await _send_chat(client, shopper, q, cid, 1 if not cid else None)
+            cid = turn["conversation_id"]
+            assert guidance in turn["reply"] and turn["knowledge_ids_used"] == [eid], turn["reply"]
+            assert "256 GB SSD" in turn["reply"] and "passed it to our team" in turn["reply"]
+            assert "[K:" not in turn["reply"]
+        async with get_db_context(tenant_id="demo-store") as db:
+            assert (await db.get(KnowledgeEntry, eid)).usage_count == 3
+        for q, pid in [
+            ("what is the price of this mac?", 1),
+            ("make a payment", 1),
+            (questions[0], 2),
+            ("what is its battery life?", 1),
+        ]:
+            turn = await _send_chat(client, shopper, q, product_id=pid)
+            assert guidance not in turn["reply"] and eid not in turn["knowledge_ids_used"]
+        legacy_path = path
+        gaps = [
+            g
+            for g in await queue()
+            if g["cause_class"] == "KNOWLEDGE_MISSING"
+            and "qualities" in g["representative_question"]
+        ]
+        assert len(gaps) == 1 and gaps[0]["count"] == 3, gaps
+        answer = "The selected configuration has an M2 processor and a 256 GB SSD."
+        eid, path = await teach(gaps[0], answer, 1)
+        for q in (
+            "List its key features",
+            "What are the specifications of this mac?",
+            questions[0],
+        ):
+            turn = await _send_chat(client, shopper, q, product_id=1)
+            assert turn["reply"] == answer, turn["reply"]
+            await assert_no_gap(turn["turn_id"])
+        assert (
+            answer
+            not in (await _send_chat(client, shopper, "List its key features", product_id=2))[
+                "reply"
+            ]
+        )
+        assert (await client.post(path + "/rollback", headers=h, json={})).is_success
+        assert (
+            answer
+            not in (await _send_chat(client, shopper, "List its key features", product_id=1))[
+                "reply"
+            ]
+        )
+
+        assert (await client.post(legacy_path + "/rollback", headers=h, json={})).is_success
+        unanswered = await _send_chat(client, shopper, questions[0], product_id=1)
+        assert "256 GB SSD" in unanswered["reply"] and guidance not in unanswered["reply"]
+        assert "passed it to our team" in unanswered["reply"]
+
+
+@pytest.mark.asyncio
+async def test_more_options_for_me_with_echoed_planner_and_offline(recorded_planner):
+    state = dict(
+        last_search="black sneakers",
+        last_query="black sneakers at least 5001 up to 9999",
+        search_max=9999,
+        shortlisted_ids=[101],
+    )
+    # 1. Planner chooses more_results AND echoes active product_query ("black sneakers" or "more options")
+    for echoed in ("black sneakers", "sneakers", "more options", ""):
+        recorded_planner.return_value = _planner_response("more_results", echoed)
+        res = await decide("can you get more options for me ?", state, 101, "demo")
+        assert res.kind == "search" and res.more, (echoed, res)
+        assert parse(res.query) == ("black sneakers", 5001, 9999, "")
+
+    # 2. Invented/hallucinated product_query on more_results is still rejected safely
+    recorded_planner.return_value = _planner_response("more_results", "invented")
+    bad = await decide("can you get more options for me ?", state, 101, "demo")
+    assert bad.kind == "clarify"
+
+    # 3. Offline / planner timeout fallback handles trailing "for me"
+    recorded_planner.side_effect = TimeoutError()
+    fallback = await decide("can you get more options for me ?", state, 101, "demo")
+    assert fallback.kind == "search" and fallback.more
+    assert parse(fallback.query) == ("black sneakers", 5001, 9999, "")
+
+
+@pytest.mark.asyncio
+async def test_web_bigint_check_answer_and_multi_turn_teen_behavior_transfer(
+    isolated_db, monkeypatch
+):
+    from core.db.models import GapCluster, GapEvent
+    from core.db.session import get_db_context
+    from providers.catalog.interface import ProductItem
+    from providers.catalog.mock_catalog import MockCatalogProvider
+
+    # 1. Simulate Cluster #37 from live Flipkart listing with 52-bit hash product_id (> int32 max)
+    web_pid = 309918289562243
+    async with get_db_context(tenant_id="demo-store") as db:
+        cl = GapCluster(
+            tenant_id="demo-store",
+            representative_question="what are the qualities of selected bag ?",
+            cause_class="KNOWLEDGE_MISSING",
+            seller="www.flipkart.com",
+            category="red college bags",
+            product_id=web_pid,
+            status="open",
+        )
+        db.add(cl)
+        await db.flush()
+        db.add(
+            GapEvent(
+                tenant_id="demo-store",
+                turn_id=1,
+                cluster_id=cl.id,
+                signal_type="missing_specification",
+                cause_class="KNOWLEDGE_MISSING",
+                canonical_question="what are the qualities of selected bag ?",
+                product_id=web_pid,
+                seller="www.flipkart.com",
+                category="red college bags",
+            )
+        )
+        await db.commit()
+        cluster_id = cl.id
+
+    seen_queries: list[str] = []
+
+    async def mock_search(self, tenant_id, query, filters):
+        seen_queries.append(query)
+        subject, _, _, _ = parse(query)
+        if not seen_queries or "empty-seed" in query:
+            return []
+        shade = "Blue" if "blue" in subject else ("Navy" if "navy" in subject else "Black")
+        return [
+            ProductItem(
+                id=801,
+                sku="BAG-801",
+                name=f"Campus {shade} Adjustable Backpack 26L",
+                description="Padded straps, 26L capacity.",
+                seller="Northline",
+                category="Bags",
+                colour=shade,
+                brand="Northline",
+                sizes_uk=[],
+                price_inr=1599,
+                stock=4,
+                image_url="",
+                purchase_url="https://northline.example/801",
+            )
+        ]
+
+    monkeypatch.setattr(MockCatalogProvider, "search", mock_search)
+
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        shopper = await _login(client, "priya@loom.demo", "shopper-demo-pass-2026")
+        admin = await _login(client, "admin@loom.demo", "admin-demo-pass-2026")
+        h = {"Authorization": f"Bearer {admin}"}
+
+        # Verify Admin "Check answer" (/resolve + /preview) succeeds on 52-bit web product_id
+        ans_text = "Qualities should be checked within the official page where it is listed so please check the bag before buying it."
+        res_37 = await client.post(
+            f"/api/admin/v1/clusters/{cluster_id}/resolve",
+            headers=h,
+            json={
+                "answer_text": ans_text,
+                "lesson_type": "policy",
+                "scope_level": "product",
+                "seller": "www.flipkart.com",
+                "category": "red college bags",
+                "product_id": web_pid,
+            },
+        )
+        assert res_37.status_code == 200, res_37.text
+        eid_37 = res_37.json()["knowledge_entry_id"]
+        prev_37 = await client.post(f"/api/admin/v1/knowledge/{eid_37}/preview", headers=h)
+        assert prev_37.status_code == 200 and prev_37.json()["passed"], prev_37.text
+        assert len(prev_37.json()["scores"]["golden_cases"]) >= 160
+        assert all("final_reply" in nc for nc in prev_37.json()["scores"]["negative_cases"])
+
+        # 2. Teach teen bag strategy once, then test spelled-out age, multi-turn age memory, and adult reset
+        async with get_db_context(tenant_id="demo-store") as db:
+            miss_cl = GapCluster(
+                tenant_id="demo-store",
+                representative_question="15 year old kid red college bag under 2000",
+                cause_class="SEARCH_MISS",
+                status="open",
+            )
+            db.add(miss_cl)
+            await db.commit()
+            miss_id = miss_cl.id
+
+        strat_res = await client.post(
+            f"/api/admin/v1/clusters/{miss_id}/resolve",
+            headers=h,
+            json={
+                "lesson_type": "policy",
+                "scope_level": "global",
+                "answer_text": "For ages 13 to 17 search for adjustable straps and check capacity in litres.",
+                "search_rule": {
+                    "products": ["bag", "backpack"],
+                    "attribute": "recipient age",
+                    "unit": "years",
+                    "minimum": 13,
+                    "maximum": 17,
+                    "evidence": "capacity",
+                    "evidence_units": ["L", "litres"],
+                    "search_terms": "adjustable",
+                },
+            },
+        )
+        assert strat_res.status_code == 200, strat_res.text
+        strat_eid = strat_res.json()["knowledge_entry_id"]
+        strat_prev = await client.post(f"/api/admin/v1/knowledge/{strat_eid}/preview", headers=h)
+        assert strat_prev.status_code == 200 and strat_prev.json()["passed"], strat_prev.text
+        assert (
+            await client.post(f"/api/admin/v1/knowledge/{strat_eid}/activate", headers=h, json={})
+        ).is_success
+
+        # Turn 1: Unseen spelled-out age ("sixteen-year-old daughter")
+        t1 = await _send_chat(client, shopper, "a blue backpack for my sixteen-year-old daughter")
+        assert "adjustable" in seen_queries[-1]
+        assert (
+            "26L" in t1["reply"]
+            and "Suitability for your recipient age is unverified" in t1["reply"]
+        )
+        cid = t1["conversation_id"]
+
+        # Turn 2 (same conversation): switches to navy bag WITHOUT repeating age -> remembers age 16!
+        t2 = await _send_chat(client, shopper, "what about a navy bag under 2500?", conv_id=cid)
+        assert "adjustable" in seen_queries[-1]
+        assert "Suitability for your recipient age is unverified" in t2["reply"]
+
+        # Turn 3 (same conversation): switches to an adult -> clears stored age & does NOT apply teen rule!
+        t3 = await _send_chat(
+            client, shopper, "actually show a blue backpack for an adult", conv_id=cid
+        )
+        assert "adjustable" not in seen_queries[-1]
+        assert "Suitability" not in t3["reply"]
