@@ -9,7 +9,6 @@ server-authorized tool execution -> grounding verification -> learning-loop esca
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from typing import Any
@@ -37,6 +36,7 @@ Rules:
 - If the shopper refines colour, budget, or size without naming a new product (e.g. "can you try with red colour?", "i want a silver one", "under 2000") -> action="refine_search". Use product_query only for added attributes copied from this message (material, brand, style), otherwise leave it empty. The server will preserve the active item and merge explicit filters.
 - For more distinct alternatives use more_results. For a reminder use recall_search. To return to an earlier search use restore_search with item_index counting from 1 (most recent earlier search). Never reuse a prior category on a topic change.
 - If the shopper wants to find/buy/search for a product (in English or Hinglish) -> action="product_search" with a clean concise `product_query` (no filler words like "please", "give me", "brand", "try").
+- Separate product terms from the recipient or usage context. Extract context_span verbatim from the current request, recipient_age only when explicit, colour when specified, and budget_span as the exact price constraint. Omit missing fields. Never treat age as size or price.
 - If the shopper asks about store/seller policies (returns, exchanges, pickup fees, COD, delivery time, promo stacking, discounts, gift wrap, cancellation, EMI, GST invoice, sizing fit) -> action="seller_policy".
 - If the shopper asks general buying advice ("how do I choose...", "pros and cons") -> action="buying_advice".
 - If the shopper asks you to place an order, take payment, or track a live shipment -> action="tool_missing".
@@ -74,6 +74,13 @@ PLANNER_TOOL_SCHEMA: dict[str, Any] = {
                     "type": "string",
                     "description": "Product terms for product_search, only new literal attributes for refine_search. Empty otherwise.",
                 },
+                "context_span": {
+                    "type": "string",
+                    "description": "Literal recipient or use case, excluding product and product filters.",
+                },
+                "recipient_age": {"type": "integer"},
+                "colour": {"type": "string"},
+                "budget_span": {"type": "string"},
                 "item_index": {
                     "type": "integer",
                     "description": "1-based shortlist position for details or policy, 1-based prior search for restore_search, otherwise 0.",
@@ -181,7 +188,9 @@ async def plan_turn_with_llm(
     )
     try:
         router = get_gateway_router()
-        res = await asyncio.wait_for(router.complete(req), timeout=4.5)
+        # Each configured shopping provider has its own timeout and no retries.
+        # A shared deadline here used to cancel the backups mid-request.
+        res = await router.complete(req)
     except (ValueError, TypeError, RuntimeError, TimeoutError, KeyError, IndexError) as exc:
         event("harness_planner_fallback", reason=type(exc).__name__)
         return None
@@ -200,7 +209,7 @@ async def plan_turn_with_llm(
     schema = PLANNER_TOOL_SCHEMA["function"]["parameters"]
     if (
         action not in schema["properties"]["action"]["enum"]
-        or set(args) != set(schema["required"])
+        or not set(schema["required"]) <= set(args) <= set(schema["properties"])
         or type(item_index) is not int
         or not 0 <= item_index <= 5
         or not isinstance(args.get("product_query"), str)
@@ -223,14 +232,33 @@ async def plan_turn_with_llm(
         return Decision("search", earlier[item_index - 1])
     if action == "recall_search":
         return Decision("recall", reply=f"Your current search is {active}.") if active else CLARIFY
+    more_requested = False
     if action == "more_results":
+        from providers.catalog.query import without_colours, words
+
         if not active:
             return CLARIFY
-        if product_query:
-            return CLARIFY
-        if not colours(text) and not any(v is not None and v != "" for v in parse(text)[1:]):
-            return Decision("search", active, more=True, premium=bool(state.get("premium")))
-        action = "refine_search"
+        active_words = words(parse(active)[0])
+        text_words = words(text)
+        pq_clean = without_colours(parse(product_query)[0]) if product_query else ""
+        pq_words = words(pq_clean)
+        if pq_words:
+            # Reject invented product terms that appear neither in the message nor in active search.
+            if not pq_words <= (text_words | active_words):
+                return CLARIFY
+            # If the model only echoed active search terms (e.g. "black sneakers"), clear product_query.
+            if pq_words <= active_words:
+                product_query = ""
+            else:
+                more_requested = True
+                action = "refine_search"
+        else:
+            product_query = ""
+        if action == "more_results":
+            if not colours(text) and not any(v is not None and v != "" for v in parse(text)[1:]):
+                return Decision("search", active, more=True, premium=bool(state.get("premium")))
+            more_requested = True
+            action = "refine_search"
     if action == "refine_search":
         from providers.catalog.query import without_colours, words
 
@@ -263,7 +291,7 @@ async def plan_turn_with_llm(
         return Decision(
             "search",
             constrained(subject, lower, upper, size or old_size),
-            more="premium" in additions,
+            more=more_requested or ("premium" in additions),
             premium=premium,
         )
 
@@ -296,9 +324,31 @@ async def plan_turn_with_llm(
         and len(product_query) <= 80
         and not boundary(product_query)
     ):
+        from core.search_rules import clean_search, recipient
         from providers.catalog.query import without_colours, words
 
-        original, lo, hi, size = parse(text)
+        span = args.get("context_span") or ""
+        budget = args.get("budget_span") or ""
+        if any(
+            not isinstance(v, str) or len(v) > 90 or v.casefold() not in text.casefold()
+            for v in (span, budget)
+        ):
+            return None
+        raw_age = args.get("recipient_age")
+        if raw_age not in (None, 0) or recipient(text) is not None:
+            if type(raw_age) is not int or raw_age != recipient(text):
+                return None
+        original, lo, hi, size = parse(clean_search(text))
+        if budget and parse(budget)[1:3] != (lo, hi):
+            return None
+        if args.get("colour") and (
+            not isinstance(args["colour"], str)
+            or colours(args["colour"]) != colours(clean_search(text))
+        ):
+            return None
+        if span and (colours(span) or any(parse(span)[1:]) or words(span) & words(product_query)):
+            span = ""
+        product_query = clean_search(product_query)
         product_query = parse(product_query)[0]
         terms = words(product_query)
         source = words(original)
@@ -313,7 +363,7 @@ async def plan_turn_with_llm(
             )
         ):
             return None
-        requested = colours(text)
+        requested = colours(clean_search(text))
         if colours(product_query) and requested and requested != colours(product_query):
             return None
         if not words(without_colours(product_query)):
@@ -339,6 +389,7 @@ async def plan_turn_with_llm(
             "search",
             constrained(product_query, lo, hi, size),
             premium=bool({"premium", "branded"} & terms),
+            context_span=span,
         )
     if action == "unclear":
         return CLARIFY
