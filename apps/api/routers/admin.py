@@ -62,6 +62,7 @@ class ResearchPolicyRequest(BaseModel):
 
 
 class ResolveClusterRequest(BaseModel):
+    calculate_return_window: bool = False
     search_rule: SearchRule | None = None
     answer_text: str = Field(min_length=5, max_length=1200)
     lesson_type: str = Field(
@@ -457,6 +458,26 @@ async def resolve_cluster(
                         raise ValueError
                 except ValueError as exc:
                     raise HTTPException(422, "Use a current or future YYYY-MM-DD date") from exc
+    if body.calculate_return_window:
+        from core.return_window import TOPIC, reviewed_days
+
+        days = reviewed_days(body.answer_text)
+        if (
+            not days
+            or body.lesson_type != "policy"
+            or body.scope_level != "seller_category"
+            or cl.cause_class != "KNOWLEDGE_MISSING"
+            or not TOPIC.search(cl.representative_question)
+            or not cl.seller
+            or not cl.category
+            or scope_tags.get("seller") != cl.seller
+            or scope_tags.get("category") != cl.category
+        ):
+            raise HTTPException(
+                422,
+                "Use the original seller and category and start the policy with ‘Returns are accepted within N days of delivery’. Enter a single window of 1–365 days.",
+            )
+        scope_tags["return_window_days"] = days
     try:
         result = await resolve_cluster_to_draft(
             session,

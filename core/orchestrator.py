@@ -1100,6 +1100,10 @@ class AgentOrchestrator:
             grounding.text = approved_text(bundle.knowledge, grounding.cited_ids)
         # Evidence IDs stay in structured audit data.
         final_reply = re.sub(r"\s*\[K:\d+\]", "", grounding.text)
+        if decision.kind == "policy" and grounding.grounded and grounding.cited_ids:
+            from core.return_window import timing_note
+
+            final_reply += timing_note(user_text, bundle.knowledge, grounding.cited_ids)
         if partial_evidence and grounding.grounded and grounding.cited_ids:
             final_reply = partial_evidence + " " + final_reply
         signals = detect_inline_gaps(

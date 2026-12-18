@@ -662,3 +662,55 @@ async def test_checkout_is_private_and_visible_in_dashboard(isolated_db, monkeyp
                 and row["count"] == count
                 and row["status"] == "open"
             )
+
+
+@pytest.mark.asyncio
+async def test_return_window_lifecycle(isolated_db):
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        token = await _login(client, "priya@loom.demo", "shopper-demo-pass-2026")
+        admin = await _login(client, "admin@loom.demo", "admin-demo-pass-2026")
+        h = {"Authorization": f"Bearer {admin}"}
+        items = (await _send_chat(client, token, "Show white sneakers under 3000"))["products"]
+        shoe = next(x for x in items if x["seller"] == "Northline")
+        other = next(x for x in items if x["seller"] != "Northline")
+
+        async def ask(q, item=shoe):
+            return await _send_chat(client, token, q, product_id=item["id"])
+
+        question = "How long do I have to return this item?"
+        assert (await ask(question))["is_fallback"]
+        gap = (await client.get("/api/admin/v1/clusters", headers=h)).json()["clusters"][0]
+        path = f"/api/admin/v1/clusters/{gap['id']}/resolve"
+        answer = (
+            "Returns are accepted within 14 days of delivery for unworn items in the original box."
+        )
+        spec = dict(
+            answer_text=answer,
+            lesson_type="policy",
+            seller=shoe["seller"],
+            category=shoe["category"],
+            scope_level="seller_category",
+            calculate_return_window=True,
+        )
+        for change in (
+            dict(scope_level="global"),
+            dict(answer_text="It depends on the condition."),
+            dict(seller=other["seller"]),
+        ):
+            assert (await client.post(path, headers=h, json={**spec, **change})).status_code == 422
+        response = await client.post(path, headers=h, json=spec)
+        assert response.is_success, response.text
+        key = response.json()["knowledge_entry_id"]
+        url = f"/api/admin/v1/knowledge/{key}"
+        preview = (await client.post(url + "/preview", headers=h)).json()
+        assert preview["passed"], preview["gate_results"]
+        assert (await client.post(url + "/activate", headers=h, json={})).is_success
+        for days, expected in [(5, "inside"), (14, "cutoff"), (21, "outside")]:
+            result = await ask(f"Can I return this? It was delivered {days} days ago.")
+            assert expected in result["reply"] and "unworn" in result["reply"], result["reply"]
+        q = "Can I return it 18 days after delivery?"
+        assert "outside" not in (await ask(q, other))["reply"]
+        assert (await client.post(url + "/rollback", headers=h, json={})).is_success
+        assert "outside" not in (await ask(q))["reply"]

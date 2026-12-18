@@ -599,6 +599,54 @@ def test_product_overview_queue_and_publish():
 
 
 @pytest.mark.skipif(
+    os.environ.get("RUN_LIVE_E2E") != "1" or os.environ.get("RETAILER_TEST") == "1",
+    reason="Isolated staff workflow",
+)
+def test_review_window_in_browser():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        shop, staff = browser.new_page(), browser.new_page()
+        shop.goto(WEB_URL)
+        shop.get_by_role("button", name="Sign in to Storefront").click()
+        staff.goto(ADMIN_URL)
+        staff.get_by_role("button", name="Sign in to Admin Console").click()
+
+        def ask(text):
+            shop.get_by_label("Ask a shopping or policy question").fill(text)
+            with shop.expect_response("**/api/v1/chat/stream") as sent:
+                shop.get_by_role("button", name="Send", exact=True).click()
+            assert sent.value.status == 200
+            return sent.value.text()
+
+        ask("Show white sneakers under 3000")
+        shop.locator("div.rounded-xl", has_text="Field Runner White Sneakers").get_by_role(
+            "button", name="Select", exact=True
+        ).first.click()
+        question = "How long do I have to return this item?"
+        assert "passed it to our team" in ask(question)
+        staff.bring_to_front()
+        staff.get_by_text(question, exact=True).first.locator("..").get_by_role(
+            "button", name="Inspect & Resolve"
+        ).click(timeout=20000)
+        staff.get_by_label("Check days since delivery").check()
+        staff.locator("#ans-text").fill(
+            "Returns are accepted within 14 days of delivery for unworn shoes."
+        )
+        staff.get_by_role("button", name="Check answer").click()
+        expect(staff.get_by_text("All checks passed")).to_be_visible(timeout=20000)
+        staff.get_by_role("button", name="Publish answer").click()
+        expect(staff.get_by_text("is now ACTIVE", exact=False)).to_be_visible(timeout=20000)
+        shop.bring_to_front()
+        assert "outside the stated time window" in ask(
+            "Can I return this? It was delivered 19 days ago."
+        )
+        expect(
+            shop.get_by_text("Only the seller can confirm eligibility", exact=False).last
+        ).to_be_visible()
+        browser.close()
+
+
+@pytest.mark.skipif(
     os.environ.get("LOOM_TEST_PAIRING") != "1"
     or os.environ.get("RUN_LIVE_E2E") != "1"
     or os.environ.get("RETAILER_TEST") == "1",

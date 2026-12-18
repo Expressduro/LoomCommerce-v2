@@ -206,4 +206,18 @@ def main():
 
 
 if __name__ == "__main__":
+    # Give the extra review journey its own disposable database and request quota.
+    if (
+        {"--preview", "--local-only"} <= set(sys.argv)
+        and "--serve" not in sys.argv
+        and "PYTEST_ADDOPTS" not in os.environ
+    ):
+        for selection in ("not test_review_window_in_browser", "test_review_window_in_browser"):
+            result = subprocess.call(
+                [sys.executable, *sys.argv],
+                env={**os.environ, "PYTEST_ADDOPTS": f"-k '{selection}'"},
+            )
+            if result:
+                sys.exit(result)
+        sys.exit(0)
     sys.exit(main())

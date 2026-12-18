@@ -1,0 +1,58 @@
+[
+  {
+    "lessons": 5,
+    "core_tokens": 568,
+    "max_assembled_tokens": 629,
+    "median_assembled_tokens": 607.5,
+    "fixed_total": 48,
+    "fixed_pass": 48,
+    "fixed_misses": [],
+    "all_misses": [],
+    "previous_total": 0,
+    "previous_failed": 0,
+    "median_ms": 9.81,
+    "p95_ms": 15.06
+  },
+  {
+    "lessons": 20,
+    "core_tokens": 568,
+    "max_assembled_tokens": 629,
+    "median_assembled_tokens": 607.5,
+    "fixed_total": 48,
+    "fixed_pass": 48,
+    "fixed_misses": [],
+    "all_misses": [],
+    "previous_total": 5,
+    "previous_failed": 0,
+    "median_ms": 10.31,
+    "p95_ms": 16.09
+  },
+  {
+    "lessons": 50,
+    "core_tokens": 568,
+    "max_assembled_tokens": 629,
+    "median_assembled_tokens": 607.5,
+    "fixed_total": 48,
+    "fixed_pass": 48,
+    "fixed_misses": [],
+    "all_misses": [],
+    "previous_total": 20,
+    "previous_failed": 0,
+    "median_ms": 8.51,
+    "p95_ms": 13.52
+  },
+  {
+    "lessons": 100,
+    "core_tokens": 568,
+    "max_assembled_tokens": 629,
+    "median_assembled_tokens": 607.5,
+    "fixed_total": 48,
+    "fixed_pass": 48,
+    "fixed_misses": [],
+    "all_misses": [],
+    "previous_total": 50,
+    "previous_failed": 0,
+    "median_ms": 8.93,
+    "p95_ms": 16.37
+  }
+]

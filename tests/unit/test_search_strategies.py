@@ -232,3 +232,72 @@ async def test_size_not_age_or_dropped_dimension(monkeypatch):
     args["product_query"] = "15 inch laptop bag"
     result = await agent_harness.plan_turn_with_llm(q, {}, None, "fixture")
     assert result.recipient_slot.age is None and "15 inch" in result.query
+
+
+@pytest.mark.parametrize(
+    "query,age",
+    [
+        ("Get a bag for my son 15 yrs under 2000", 15),
+        ("Blue backpack for my niece who just turned 16", 16),
+        ("Ladka 15 ka hai red bag chahiye", 15),
+        ("My daughter recently turned fourteen, find a bag", 14),
+        ("Find a black bag for a ladki 13 ki hai", 13),
+    ],
+)
+def test_personal_age_descriptions(query, age):
+    from evals.recipient_transfer import RULE
+
+    assert RULE.assess(query) == ("apply", age)
+    assert set(parse(RULE.query(query))[0].split()) <= {
+        "red",
+        "blue",
+        "black",
+        "bag",
+        "backpack",
+        "adjustable",
+    }
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "bag with 15 yrs warranty",
+        "bag for my son 15 yrs warranty",
+        "bag just turned 16 inches",
+        "bag for a 15 inch computer",
+        "bag for son 18 yrs and daughter 15 yrs",
+    ],
+)
+def test_age_duration_and_multi_recipient_safety(q):
+    from evals.recipient_transfer import RULE
+
+    assert not RULE.match(q)
+
+
+@pytest.mark.asyncio
+async def test_accumulated_scopes():
+    from evals.accumulation import run
+
+    rows = await run((5, 20), 1)
+    assert len({r["core_tokens"] for r in rows}) == 1
+    assert all(not x["all_misses"] and not x["fixed_misses"] for x in rows)
+
+
+def test_window_requires_unambiguous_report():
+    from core.return_window import timing_note
+
+    item = dict(
+        id=2,
+        statement="Returns are accepted within 12 days of delivery.",
+        scope=dict(seller="A", category="B", return_window_days=12),
+    )
+    for q in [
+        "Can I return it? Delivered about 9 days ago.",
+        "Return after 2 weeks?",
+        "Can I return it? Received 4 days ago or 20 days ago.",
+        "Return it? Not delivered 21 days ago.",
+        "Can I return it? Delivered 4 business days ago.",
+    ]:
+        assert not timing_note(q, [item], [2])
+    for ids in [[], [2, 3], [4]]:
+        assert not timing_note("Return? Delivered 3 days ago", [item], ids)

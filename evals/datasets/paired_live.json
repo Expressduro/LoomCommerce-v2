@@ -1,0 +1,218 @@
+[
+  [
+    "Find a green bag for my niece aged 14 under 1600",
+    "apply",
+    "green bag",
+    1599
+  ],
+  [
+    "Backpack for my son, 16 under 2k",
+    "apply",
+    "backpack",
+    1999
+  ],
+  [
+    "Mere 15 saal ke bete ke liye laal bag under 1200",
+    "apply",
+    "red bag",
+    1199
+  ],
+  [
+    "Show a black backpack for my thirteen year old grandson",
+    "apply",
+    "black backpack",
+    null
+  ],
+  [
+    "Find a navy backpack for a 17-year-old student",
+    "apply",
+    "navy backpack",
+    null
+  ],
+  [
+    "Show a bag for a teenager",
+    "clarify",
+    "bag",
+    null
+  ],
+  [
+    "I need a backpack for a class 10 student",
+    "clarify",
+    "backpack",
+    null
+  ],
+  [
+    "blue bag for my 8 year old daughter",
+    "skip",
+    "blue bag",
+    null
+  ],
+  [
+    "Show a bag for my adult sister",
+    "skip",
+    "bag",
+    null
+  ],
+  [
+    "A backpack for my 18 year old brother",
+    "skip",
+    "backpack",
+    null
+  ],
+  [
+    "Show shoes for my 16 year old niece",
+    "skip",
+    "shoes",
+    null
+  ],
+  [
+    "Show a bag for a 15 inch laptop",
+    "skip",
+    "bag 15 inch laptop",
+    null
+  ],
+  [
+    "Find a red bag for my son 15 yrs under 2000",
+    "apply",
+    "red bag",
+    1999
+  ],
+  [
+    "My niece just turned 16, show a green backpack",
+    "apply",
+    "green backpack",
+    null
+  ],
+  [
+    "Ladka 15 ka hai blue bag chahiye",
+    "apply",
+    "blue bag",
+    null
+  ],
+  [
+    "Black backpack for my kid age 13 under 1500",
+    "apply",
+    "black backpack",
+    1499
+  ],
+  [
+    "Show a white bag for my 17yo sister under 999",
+    "apply",
+    "white bag",
+    998
+  ],
+  [
+    "Find a bag for my 16 year old cousin under 2500",
+    "apply",
+    "bag",
+    2499
+  ],
+  [
+    "Backpack for a 14-year-old girl",
+    "apply",
+    "backpack",
+    null
+  ],
+  [
+    "A bag for my nephew, 15 under 1800",
+    "apply",
+    "bag",
+    1799
+  ],
+  [
+    "Black bag for a 10th standard student",
+    "clarify",
+    "black bag",
+    null
+  ],
+  [
+    "My teen needs a red backpack under 3000",
+    "clarify",
+    "red backpack",
+    2999
+  ],
+  [
+    "I need a bag for kids aged 9 and 16",
+    "clarify",
+    "bag",
+    null
+  ],
+  [
+    "Find my daughter in grade 9 a blue backpack",
+    "clarify",
+    "blue backpack",
+    null
+  ],
+  [
+    "Show a bag for a ninth grader",
+    "clarify",
+    "bag",
+    null
+  ],
+  [
+    "I need a backpack for a teenager under 1800",
+    "clarify",
+    "backpack",
+    1799
+  ],
+  [
+    "Show a green bag for an adult",
+    "skip",
+    "green bag",
+    null
+  ],
+  [
+    "A red backpack for my 12 year old child",
+    "skip",
+    "red backpack",
+    null
+  ],
+  [
+    "A black jacket for my 15 year old son",
+    "skip",
+    "black jacket",
+    null
+  ],
+  [
+    "Show a bag under 1500",
+    "skip",
+    "bag",
+    1499
+  ],
+  [
+    "Find a 15 litre backpack",
+    "skip",
+    "15 litre backpack",
+    null
+  ],
+  [
+    "Show a sleeve for a 14 inch laptop",
+    "skip",
+    "sleeve 14 inch laptop",
+    null
+  ],
+  [
+    "A silver watch for my niece age 14",
+    "skip",
+    "silver watch",
+    null
+  ],
+  [
+    "Red bag for my 19 year old brother",
+    "skip",
+    "red bag",
+    null
+  ],
+  [
+    "Show a bag for my 10 year old under 1700",
+    "skip",
+    "bag",
+    1699
+  ],
+  [
+    "Show a blue backpack size 15",
+    "skip",
+    "blue backpack",
+    null
+  ]
+]

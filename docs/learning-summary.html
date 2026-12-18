@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LoomCommerce | Learning evidence</title>
+<style>
+@page{size:1280px 720px;margin:0}
+*{box-sizing:border-box}body{margin:0;background:#e6ede9;color:#102f35;font:20px/1.4 "Segoe UI",sans-serif}main{width:1280px;min-height:720px;background:#fafbf6;padding:33px 62px;margin:auto}header,footer{display:flex;justify-content:space-between;align-items:center}header{font-size:16px;font-weight:700;letter-spacing:2px;color:#086459}h1{font-size:48px;line-height:1.12;letter-spacing:-1.6px;margin:26px 0 14px}p{margin:0 0 18px}article{display:grid;grid-template-columns:1.15fr 1fr;gap:40px;margin:34px 0 30px}section{border-top:3px solid #087f6a;padding-top:16px}h2{font-size:25px;margin:0 0 6px}small{font-size:17px;color:#425960}table{width:100%;border-collapse:collapse;margin:12px 0 16px;font-variant-numeric:tabular-nums}th,td{padding:9px 5px;text-align:right;border-bottom:1px solid #ccdcd6}th{font-size:16px}td:first-child,th:first-child{text-align:left}td:last-child{font-weight:bold;color:#006456}footer{background:#103c3e;color:white;padding:19px 24px;gap:24px;font-size:19px}b{color:#94ebce;white-space:nowrap}
+@media screen and (max-width:1279px){main{width:100%;padding:5vw}h1{font-size:clamp(32px,4vw,48px)}}@media screen and (max-width:900px){article{display:block}section{margin:20px 0}header,footer{display:block}body{font-size:16px}th{font-size:13px}b{display:block}}
+</style>
+<main><header><span>LOOMCOMMERCE &nbsp; / &nbsp; LEARNING EVIDENCE</span><span>18 DEC 2026</span></header>
+<h1>Reviewed rules kept earlier lessons working</h1>
+<p>A reviewer can change how the agent searches or how it explains a seller’s return window.<br>Both changes can be audited and rolled back. Their effect on real shoppers remains unmeasured.</p>
+<article><section><h2>Complete plans from two live models</h2><small>36 synthetic cases per model · same tasks for all methods</small>
+<table><tr><th>GPT-OSS</th><th>No lesson</th><th>Prompt only</th><th>Reviewed</th></tr><tr><td>20B</td><td>11</td><td>16</td><td>35</td></tr><tr><td>120B</td><td>8</td><td>21</td><td>24</td></tr></table>
+<small>One 120B batch gave no usable plans. All 12 counted as misses for both methods sharing that call. On action alone, the 120B prompt scored 34/36 versus 24/36 with review.</small></section>
+<section><h2>Retention through 100 lessons</h2><small>Local SQLite · 8 scenarios repeated 6 times per stage</small>
+<table><tr><th>Lessons</th><th>Core tokens*</th><th>p95</th><th>Checks</th></tr><tr><td>5</td><td>568</td><td>15.06 ms</td><td>48/48</td></tr><tr><td>100</td><td>568</td><td>16.37 ms</td><td>48/48</td></tr></table>
+<small>*Estimated. All 100 lesson checks passed at the final stage. Timings exclude network calls and model inference. The lessons use a limited set of rule types.</small></section></article>
+<footer><b>Next measurement</b><span>Collect 50–100 requests from independent testers. Score the first batch once before changing any rules.</span></footer></main></html>

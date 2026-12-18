@@ -45,3 +45,5 @@ Install the development dependencies, then put the official Gitleaks 8.21.2 bina
 ```powershell
 .\scripts\verify.ps1
 ```
+
+[Learning experiments, limitations and tester form](docs/learning-evidence.md)

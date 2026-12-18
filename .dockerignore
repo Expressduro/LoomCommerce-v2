@@ -36,3 +36,7 @@
 **/*.webm
 **/*.mp4
 **/*.zip
+
+# Private tester responses
+**/shopping-*.json
+**/tester-study/

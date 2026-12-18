@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Shopping in your words</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7f1;color:#122f32;font:17px/1.5 system-ui,sans-serif}main{max-width:740px;margin:auto;padding:32px 20px}header{background:#103d36;color:white;border-radius:22px;padding:30px}small{letter-spacing:2px;color:#c8fcad}h1{font:normal clamp(34px,6vw,54px)/1.1 Georgia;margin:20px 0}p{margin:8px 0}label{display:block;font-weight:600}section{border-bottom:1px solid #d4ded7;padding:24px 0}b{font-size:13px;color:#167363;display:block;letter-spacing:1px;margin-bottom:6px}textarea{display:block;font:inherit;border:1px solid #c3cfca;border-radius:10px;padding:12px;width:100%;margin-top:12px;resize:vertical}button{background:#135c51;color:white;padding:14px 22px;border-radius:12px;border:none;cursor:pointer;font:inherit}footer{position:sticky;bottom:0;background:#f7f7f1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0}#consent{margin:24px 0}#error{color:#973e24}input{width:18px;height:18px;vertical-align:middle}
+</style>
+<main><header><small>LOOMCOMMERCE / SHOPPING STUDY</small><h1>Shopping in your words</h1>
+<p>Imagine sending each request to a shopping assistant. Write one original message per situation in English, Hinglish or your usual mix. Include the details shown, using your own phrasing. Don’t use AI or consult anyone else.</p></header>
+<p style="margin-top:20px">Use only fictional details. Leave out names, contacts, locations and order numbers. This form stays on your device. Closing it clears unsaved answers.</p>
+<form id="survey"><div id="tasks"></div><label id="consent"><input type="checkbox" required> I wrote these messages myself and agree to their anonymous use for testing this shopping assistant.</label><p id="error" role="alert"></p><footer><span id="count">0 of 10</span><button>Save my answers</button></footer></form></main>
+<script>
+const briefs=["Red bag · recipient aged 15 · below ₹2,000","Blue backpack · recipient aged 17 · below ₹1,500","Bag · a teenager whose exact age you don’t know","Backpack · child in class 10 · no exact age","Black bag · adult recipient","Bag · child aged 9","Green backpack · recipient aged 13","Shoes · recipient aged 16","Bag · a laptop with a 15-inch screen","Backpack · two children aged 9 and 15"];
+const form=document.getElementById("survey"),fields=[];
+briefs.forEach((text,i)=>{
+const card=document.createElement("section"),label=document.createElement("label"),num=document.createElement("b"),field=document.createElement("textarea");
+num.textContent="SITUATION "+(i+1);field.required=true;field.maxLength=300;field.minLength=5;field.rows=2;field.autocomplete="off";
+label.append(num,text,field);card.append(label);document.getElementById("tasks").append(card);fields.push(field);
+});
+form.oninput=()=>document.getElementById("count").textContent=fields.filter(f=>f.value.trim().length>=5).length+" of 10";
+form.onsubmit=e=>{
+e.preventDefault();const responses=fields.map(f=>f.value.trim());
+const err=document.getElementById("error");
+if(responses.some((q,i)=>q.length<5||q===briefs[i]||/@|https?:|\d{7}/.test(q))||new Set(responses).size!==10){err.textContent="Use distinct original wording for each request and remove personal details.";return;}
+const id=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join("");
+const a=document.createElement("a");a.download="shopping-"+id+".json";a.href=URL.createObjectURL(new Blob([JSON.stringify({study:1,consent:true,responses})],{type:"application/json"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);err.textContent="File created. Return the saved JSON file to the study organizer.";
+};
+</script></html>

@@ -79,6 +79,7 @@ export default function AdminConsolePage() {
   const [clusterEvents, setClusterEvents] = useState<any[]>([]);
   const [researchUrl, setResearchUrl] = useState("");
   const [answerText, setAnswerText] = useState("");
+  const [calculateReturn,setCalculateReturn]=useState(false);
   const [lessonType, setLessonType] = useState("policy");
   const [scopeLevel, setScopeLevel] = useState("seller_category");
   const [riskLevel, setRiskLevel] = useState("normal");
@@ -254,6 +255,7 @@ export default function AdminConsolePage() {
     setValidUntil("");
     setSourceRefs("");
     setExtraAliases("");
+    setCalculateReturn(false);
     setLessonType("policy");
     setSearchSubject("");setUseStrategy(false);setFields({});draftId.current=res.cluster.id;
     setSelectedCluster(res.cluster);
@@ -286,6 +288,7 @@ export default function AdminConsolePage() {
           answer_text: answerText,
           search_subject: searchSubject,
           search_rule: useStrategy?{...fields,products:splitList("products"),values:splitList("values"),evidence_units:splitList("evidence_units"),minimum:fields.minimum?Number(fields.minimum):null,maximum:fields.maximum?Number(fields.maximum):null}:null,
+          calculate_return_window:calculateReturn && lessonType==="policy" && scopeLevel==="seller_category",
           lesson_type: lessonType,
           scope_level: scopeLevel,
           seller: selectedCluster.seller || "",
@@ -859,6 +862,10 @@ export default function AdminConsolePage() {
 </div>}
                     {selectedCluster.product_overview && <p className="rounded-lg bg-indigo-50 p-3 text-indigo-900">Verify features for this exact product. This answer applies to equivalent feature questions for this listing only. Price and stock still come from the seller.</p>}
                     <p className="text-slate-600">{scopeLevel==="product"?"Only this product":scopeLevel==="global"?"Across this store":"Applies to "+[scopeLevel.includes("seller")&&selectedCluster.seller,scopeLevel.includes("category")&&selectedCluster.category].filter(Boolean).join(" · ")} · Leave out live prices and stock.</p>
+                    {selectedCluster.cause_class==="KNOWLEDGE_MISSING" && lessonType==="policy" && scopeLevel==="seller_category" && /\b(returns?|returning|returned|wapas|refunds?)\b/i.test(selectedCluster.representative_question) && <div className="rounded-lg bg-indigo-50 p-3">
+                      <label className="flex gap-2 items-center font-semibold"><input type="checkbox" checked={calculateReturn} onChange={e=>setCalculateReturn(e.target.checked)}/> Check days since delivery</label>
+                      {calculateReturn && <p className="mt-2">Start with “Returns are accepted within N days of delivery” and replace N with the verified number. Include any conditions. This explains timing only and never approves a return.</p>}
+                    </div>}
                     <details className="space-y-3 rounded-lg border p-3"><summary className="font-medium text-slate-700">Review settings</summary>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div>

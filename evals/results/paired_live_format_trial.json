@@ -1,0 +1,838 @@
+[
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 0,
+    "append": false,
+    "scores": {
+      "baseline": [
+        {
+          "id": 2,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 20,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 34,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 13,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 9,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 5,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 0,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 30,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 10,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ],
+      "reviewed": [
+        {
+          "id": 2,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 20,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 34,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 13,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 9,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 5,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 0,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 30,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 10,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 0,
+    "append": true,
+    "scores": {
+      "prompt": [
+        {
+          "id": 2,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 20,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 34,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 13,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 9,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 5,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 0,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 30,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 10,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 1,
+    "append": true,
+    "scores": {
+      "prompt": [
+        {
+          "id": 12,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 4,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 24,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 23,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 22,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 6,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 8,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 14,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 11,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 1,
+    "append": false,
+    "scores": {
+      "baseline": [
+        {
+          "id": 12,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 4,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 24,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 23,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 22,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 6,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 8,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 14,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 11,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ],
+      "reviewed": [
+        {
+          "id": 12,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 4,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 24,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 23,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 22,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 6,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 8,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 14,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 11,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 2,
+    "append": false,
+    "scores": {
+      "baseline": [
+        {
+          "id": 21,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 27,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 18,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 29,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 1,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 35,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 32,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 19,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 17,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ],
+      "reviewed": [
+        {
+          "id": 21,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 27,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 18,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 29,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 1,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 35,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 32,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 19,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 17,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 2,
+    "append": true,
+    "scores": {
+      "prompt": [
+        {
+          "id": 21,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 27,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 18,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 29,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 1,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 35,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 32,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 19,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 17,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 3,
+    "append": true,
+    "scores": {
+      "prompt": [
+        {
+          "id": 28,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 33,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 16,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 15,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 7,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 25,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 3,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 26,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 31,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  },
+  {
+    "model": "liquid/lfm-3-1.7b:free",
+    "batch": 3,
+    "append": false,
+    "scores": {
+      "baseline": [
+        {
+          "id": 28,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 33,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 16,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 15,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 7,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 25,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 3,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 26,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 31,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ],
+      "reviewed": [
+        {
+          "id": 28,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 33,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 16,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 15,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 7,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 25,
+          "expected": "clarify",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 3,
+          "expected": "apply",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 26,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        },
+        {
+          "id": 31,
+          "expected": "skip",
+          "action": "invalid",
+          "action_ok": false,
+          "plan_ok": false
+        }
+      ]
+    }
+  }
+]

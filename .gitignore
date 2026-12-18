@@ -132,3 +132,7 @@ data/
 *.db
 *.log
 evals/results/local_*.json
+
+# Private tester responses
+**/shopping-*.json
+**/tester-study/

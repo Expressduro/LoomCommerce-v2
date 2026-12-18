@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
 
-RELATION = r"(?:he|she|children|kids?|child|sons?|daughters?|boys?|girls?|nieces?|neices?|bros?|nephews?|cousins?|siblings?|brothers?|sisters?|(?:grand|god|step)(?:children|child|sons?|daughters?)|students?|teens?|teenagers?|beta|beti|bete|bachche|bacche|bhai|behen|bhatij[aei])"
+RELATION = r"(?:he|she|children|kids?|child|sons?|daughters?|boys?|girls?|nieces?|neices?|bros?|nephews?|cousins?|siblings?|brothers?|sisters?|(?:grand|god|step)(?:children|child|sons?|daughters?)|students?|teens?|teenagers?|beta|beti|bete|bachche|bacche|bhai|behen|ladk[aei]|bhatij[aei])"
 SCHOOL = r"(?:(?:grade|class|standard)\s*\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s*(?:grade[r]?|standard|class)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) grader)"
 INDIRECT = re.compile(r"\b(?:teen(?:age|agers?|s)?|" + SCHOOL + r")\b", re.I)
 RESET = re.compile(
@@ -36,6 +36,24 @@ RELATED = re.compile(
 )
 
 
+# Restrict abbreviated durations to a human referent. A warranty,
+# price, display dimension or future birthday cannot establish age.
+PERSONAL = re.compile(
+    r"\b(?:just\s+turned|recently\s+turned|"
+    + RELATION
+    + r"\s+turned)\s+("
+    + NUMBER
+    + r")\b(?!\s*(?:inches?|cm|kg|litres?|rupees|years? ago))"
+    r"|\b"
+    + RELATION
+    + r"\s+("
+    + NUMBER
+    + r")\s*(?:yrs?\.?|years?)(?![\w-]|\s+(?:warranty|ago|experience|later|of))"
+    r"|\b" + RELATION + r"\s+(" + NUMBER + r")\s+(?:ka|ki|ke)\s+(?:hai|hain|h)\b",
+    re.I,
+)
+
+
 def number(value):
     return int(value) if value.isdigit() else NUMBERS.index(value.lower())
 
@@ -53,7 +71,8 @@ def extract(text):
     found = list(AFFIX.finditer(text))
     found.extend(
         m
-        for m in RELATED.finditer(text)
+        for pattern in (RELATED, PERSONAL)
+        for m in pattern.finditer(text)
         if not any(m.start() < f.end() and f.start() < m.end() for f in found)
     )
     if len(found) > 1 or (
@@ -62,7 +81,7 @@ def extract(text):
         return Recipient("ambiguous")
     if found:
         m = found[0]
-        return Recipient("exact", number(m[1] or m[2]), m[0])
+        return Recipient("exact", number(next(group for group in m.groups() if group)), m[0])
     if m := INDIRECT.search(text):
         return Recipient("ambiguous", span=m[0])
     if re.search(r"\b" + RELATION + r"\b", text, re.I):
@@ -125,7 +144,7 @@ class SlotEvidence(BaseModel):
 def remove_context(text, slot):
     if slot.kind not in {"exact", "ambiguous"}:
         return text
-    text = RELATED.sub(" ", AFFIX.sub(" ", text))
+    text = PERSONAL.sub(" ", RELATED.sub(" ", AFFIX.sub(" ", text)))
     text = INDIRECT.sub(" ", text)
 
     text = re.sub(
