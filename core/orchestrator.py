@@ -263,6 +263,11 @@ class AgentOrchestrator:
             **session_state,
             "recent_turns": [(t.role, t.text_redacted) for t in safe_history],
         }
+        from dataclasses import replace
+
+        from core.search_rules import applicable, clean_search, recipient
+
+        strategy = None
         decision = (
             CLARIFY
             if low_audio
@@ -270,6 +275,51 @@ class AgentOrchestrator:
                 user_text, planning_state, eff_product_id, f"{tenant_id}:{conversation_id}"
             )
         )
+        if decision.kind == "search" and not low_audio and not detect_prompt_injection(user_text):
+            from core.intent import boundary
+            from providers.catalog.query import constrained, parse
+
+            original = decision.query
+            if not boundary(user_text):
+                cleaned = clean_search(original)
+                explicit_age = recipient(user_text)
+                if re.search(
+                    r"\b(?:adults?|for me\b|for myself|another person)\b",
+                    user_text,
+                    re.I,
+                ):
+                    session_state.pop("recipient_age", None)
+                    session_state.pop("search_context", None)
+                elif explicit_age is not None:
+                    session_state["recipient_age"] = explicit_age
+                if explicit_age is not None and not decision.context_span:
+                    # The offline parser can remove hyphens or reorder the age phrase.
+                    raw, lo, hi, fit = parse(clean_search(user_text))
+                    if raw and not boundary(raw):
+                        cleaned = constrained(raw, lo, hi, fit)
+                base_query = cleaned
+                strategy = await applicable(
+                    session,
+                    tenant_id,
+                    conversation_id,
+                    user_text,
+                    cleaned,
+                    session_state.pop("search_context", {}),
+                    include_shadow_ids,
+                    exclude_ids,
+                    stored_age=session_state.get("recipient_age"),
+                )
+                if strategy:
+                    row, rule, value = strategy
+                    session_state["search_context"] = {
+                        "id": row.id,
+                        "version": row.version,
+                        "value": value,
+                    }
+                    cleaned = rule.query(cleaned)
+                    record("strategy", lesson=row.id, version=row.version)
+                if parse(cleaned)[0]:
+                    decision = replace(decision, query=cleaned)
         record(
             "intent",
             kind=decision.kind,
@@ -902,10 +952,83 @@ class AgentOrchestrator:
                 raw_reply = f"I couldn't verify any {'more ' if decision.more else ''}{subject}{size}{limit}. Would you like another colour or a different budget?"
                 if "branded" in subject.split():
                     raw_reply = f"I couldn't confirm a brand and price for {subject.removeprefix('branded ')}{size}{limit}. Which brand should I check, or would you like to include other colours?"
+        partial_evidence = ""
         if decision.kind == "item":
             from core.gap_detector import missing_item_capability, missing_specification
+            from core.item_features import feature_summary, matches_selection, overview
 
-            if missing_item_capability(redacted_user, tool_exec_results):
+            subject = overview(redacted_user)
+            lookup = next(
+                (
+                    r
+                    for r in tool_exec_results
+                    if r.tool == "get_product" and r.status == "ok" and r.result.get("product")
+                ),
+                None,
+            )
+            if subject is not None and lookup:
+                product = lookup.result["product"]
+                summary, substantial = feature_summary(lookup)
+                scoped = [
+                    k
+                    for k in bundle.knowledge
+                    if k["scope"].get("item_overview")
+                    and k["scope"].get("product_id") == eff_product_id
+                ]
+                if not matches_selection(subject, product):
+                    raw_reply = "Which product do you mean? Please select the matching listing."
+                    reported_gap = {"reason": "AMBIGUOUS", "summary": redacted_user}
+                elif scoped:
+                    entry = scoped[0]
+                    raw_reply = f"{entry['statement']} [K:{entry['id']}]"
+                    reported_gap = None
+                elif substantial:
+                    raw_reply = summary
+                    reported_gap = None
+                else:
+                    # A legacy reply is guidance only. Require a named, matching
+                    # subject, never a generic 'this' or an unrelated policy.
+                    guidance = (
+                        await retrieve_context(
+                            session,
+                            tenant_id=tenant_id,
+                            query=redacted_user,
+                            conversation_id=conversation_id,
+                            seller=seller,
+                            category=category,
+                            product_id=eff_product_id,
+                            reply_only=True,
+                            include_shadow_ids=include_shadow_ids,
+                            exclude_ids=exclude_ids,
+                        )
+                        if subject
+                        else None
+                    )
+                    if guidance and guidance.knowledge:
+                        bundle = guidance
+                        entry = bundle.knowledge[0]
+                        retrieved_ids = {entry["id"]}
+                        raw_reply = f"{entry['statement']} [K:{entry['id']}]"
+                        # A response-only lesson can guide the shopper but is
+                        # not factual evidence about this particular variant.
+                        partial_evidence = summary
+                        reported_gap = {
+                            "reason": "KNOWLEDGE_MISSING",
+                            "signal_type": "missing_specification",
+                            "summary": redacted_user,
+                        }
+                        record("overview_guidance", lesson=entry["id"])
+                    else:
+                        raw_reply = (
+                            summary + " " if summary else ""
+                        ) + "I couldn't verify the main features from the seller's description."
+                        reported_gap = {
+                            "reason": "KNOWLEDGE_MISSING",
+                            "summary": redacted_user,
+                            "signal_type": "missing_specification",
+                        }
+                record("overview_check", substantial=substantial, unresolved=bool(reported_gap))
+            elif missing_item_capability(redacted_user, tool_exec_results):
                 reported_gap = {
                     "reason": "TOOL_MISSING",
                     "summary": redacted_user,
@@ -937,7 +1060,11 @@ class AgentOrchestrator:
             from providers.catalog.query import constrained, parse
 
             missing_query = constrained(*parse(redact_pii(decision.query)))
-            if missing_query and not injection_detected and not decision.more:
+            if recipient(user_text) is not None or decision.context_span or strategy:
+                missing_query = (
+                    user_text if not strategy or strategy[1].match(user_text) else base_query
+                )
+            if missing_query and not strategy and not injection_detected and not decision.more:
                 help_bundle = await retrieve_context(
                     session,
                     tenant_id=tenant_id,
@@ -967,6 +1094,8 @@ class AgentOrchestrator:
             grounding.text = approved_text(bundle.knowledge, grounding.cited_ids)
         # Evidence IDs stay in structured audit data.
         final_reply = re.sub(r"\s*\[K:\d+\]", "", grounding.text)
+        if partial_evidence and grounding.grounded and grounding.cited_ids:
+            final_reply = partial_evidence + " " + final_reply
         signals = detect_inline_gaps(
             user_text=redact_pii(decision.review_question)
             if decision.review_question
@@ -1002,6 +1131,8 @@ class AgentOrchestrator:
             and not grounding.cited_ids
         ):
             final_reply = "I couldn't verify that just now. Please try again shortly."
+        if strategy and "search_products" in tools_called and grounding.grounded:
+            final_reply += " " + strategy[1].explain(list({p.id: p for p in all_products}.values()))
         if decision.kind == "search" and guide_sent:
             final_reply = guide_sent + final_reply
         if channel == "voice":
@@ -1066,6 +1197,9 @@ class AgentOrchestrator:
                 for tr in tool_records
                 if tr["tool"] == "search_products"
             )
+            # A reviewed feature must not leak into future searches after rollback.
+            if strategy:
+                search_query = base_query
             clean_phrase, _, ceiling, _ = parse(redact_pii(search_query))
             history = earlier if decision.more else []
             session_state["shown_products"] = (history + [[p.id, p.name] for p in unique_products])[
@@ -1111,6 +1245,8 @@ class AgentOrchestrator:
         latency_ms = round((time.perf_counter() - turn_start) * 1000, 2)
         used_k_ids = list(dict.fromkeys(grounding.cited_ids))
         used_r_ids = [int(r["id"]) for r in bundle.behavior_rules]
+        if strategy and "search_products" in tools_called and grounding.grounded:
+            used_k_ids.append(strategy[0].id)
 
         record(
             "response",

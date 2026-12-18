@@ -92,6 +92,26 @@ async def find_or_create_cluster(
         ).scalars()
     )
 
+    # A published strategy defines a shared meaning across its reviewed synonyms
+    # and ranges. Cluster later misses by this identity, never by price alone.
+    strategy_groups = []
+    if cause_class == "SEARCH_MISS" and open_clusters:
+        from core.db.models import KnowledgeEntry
+        from core.search_rules import SearchRule
+
+        today = datetime.now(UTC).date().isoformat()
+        active = await session.scalars(
+            select(KnowledgeEntry).where(
+                KnowledgeEntry.tenant_id == tenant_id,
+                KnowledgeEntry.status == "active",
+                KnowledgeEntry.scope["search_rule"].as_string().is_not(None),
+            )
+        )
+        strategy_groups = [
+            (entry.id, SearchRule.model_validate(entry.scope["search_rule"]))
+            for entry in active
+            if not any(d and d < today for d in (entry.review_by, entry.valid_until))
+        ]
     best_cluster: GapCluster | None = None
     best_sim = 0.0
     for cl in open_clusters:
@@ -104,10 +124,38 @@ async def find_or_create_cluster(
             signal_type=signal_type,
         ):
             continue
-        if cause_class in {"OUT_OF_SCOPE", "AMBIGUOUS", "SEARCH_MISS"}:
+        from core.item_features import overview
+
+        if cause_class == "KNOWLEDGE_MISSING" and (
+            overview(canonical_question) is not None
+            or overview(cl.representative_question) is not None
+        ):
+            if (
+                product_id != cl.product_id
+                or overview(canonical_question) is None
+                or overview(cl.representative_question) is None
+            ):
+                continue
+            sim = 1.0
+        elif cause_class in {"OUT_OF_SCOPE", "AMBIGUOUS", "SEARCH_MISS"}:
             from core.intent import reply_key, search_lesson_key
 
             key = search_lesson_key if cause_class == "SEARCH_MISS" else reply_key
+            if cause_class == "SEARCH_MISS":
+                from core.search_rules import clean_search, recipient
+                from providers.catalog.query import parse, without_colours, words
+
+                def context_key(text):
+                    matched = [rid for rid, rule in strategy_groups if rule.match(text)]
+                    if len(matched) == 1:
+                        return ("strategy", matched[0])
+                    age = recipient(text)
+                    if age is None:
+                        return search_lesson_key(text)
+                    subject, _, _, size = parse(clean_search(text))
+                    return ("recipient", age, tuple(sorted(words(without_colours(subject)))), size)
+
+                key = context_key
             if not key(canonical_question) or key(canonical_question) != key(
                 cl.representative_question
             ):

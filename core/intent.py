@@ -29,6 +29,7 @@ class Decision:
     colours: bool = False
     review_question: str = ""
     subject: str = ""
+    context_span: str = ""
 
 
 OUT = Decision(
@@ -224,6 +225,11 @@ def search_lesson_key(text):
 
 def reply_key(text):
     # Only discard polite wrappers. Keep action and object distinct, normalizing common verb synonyms.
+    from core.item_features import overview
+
+    topic = overview(text)
+    if topic is not None:
+        return ("features", topic)
     m = action_request(text)
     if m and m[1] not in {"buy", "purchase", "order"}:
         verb = "make" if m[1] in {"cook", "prepare", "bake"} else m[1]
@@ -432,6 +438,10 @@ async def decide(text, state, selected, session_id):
         if not selected or not (REF.search(q) or pos):
             return ORDER
         return Decision("checkout", position=position)
+    from core.item_features import overview
+
+    if overview(text) is not None and not POLICY.search(q):
+        return Decision("item", position=position) if selected else CLARIFY
     from core.agent_harness import _has_live_planner_key, plan_turn_with_llm
 
     # Plan ordinary turns before the offline parser. Consent, prohibited actions,
@@ -718,7 +728,7 @@ async def decide(text, state, selected, session_id):
     ):
         return CLARIFY
     if re.fullmatch(
-        r"(?:(?:can|could|would|will) (?:you|u) )?(?:please )?(?:(?:get|give|show|find|suggest|recommend|bring|send|i want|i need|do you have|are there)(?: me| us)? )?(?:a few |some |any |the )?(?:more(?: like (?:this|that|these))?|other|another|next|different|similar|alternatives?|anything else|something else|what else)(?: (?:options?|choices?|results?|items?|products?|ones?|alternatives?|page|batch|suggestions?))?(?: please)?",
+        r"(?:(?:can|could|would|will) (?:you|u) )?(?:please )?(?:(?:get|give|show|find|suggest|recommend|bring|send|i want|i need|do you have|are there)(?: me| us)? )?(?:a few |some |any |the )?(?:more(?: like (?:this|that|these))?|other|another|next|different|similar|alternatives?|anything else|something else|what else)(?: (?:options?|choices?|results?|items?|products?|ones?|alternatives?|page|batch|suggestions?))?(?: for (?:me|us))?(?: please)?",
         q,
     ):
         original = state.get("last_query") or previous
@@ -806,6 +816,27 @@ async def decide(text, state, selected, session_id):
         r"^(?:i want|i need|show me|find me) (?:to |help\b|how to |someone to )", q
     ) and not re.search(r"\b(?:buy|shop|purchase|find|get)\b", q):
         return await classify_uncertain(text, session_id) if session_id is not None else CLARIFY
+    from core.search_rules import clean_search, recipient
+
+    if (
+        recipient(text) is not None
+        and not boundary(text)
+        and not advice(q)
+        and not re.search(
+            r"\b(?:order|make|cook|pay|purchase|send|cancel|how|why|who|what|can i|is it)\b", q
+        )
+    ):
+        subject = parse(clean_search(text))[0]
+        if (
+            subject
+            and len(subject.split()) <= 8
+            and (
+                colours(subject)
+                or hi is not None
+                or re.match(r"^(?:a|an|show|find|get|need|want|mere|meri)\b", q)
+            )
+        ):
+            return Decision("search", text)
     if (
         SHOP.search(q) or re.search(r"\b(?:purchase link for|compare .+ and)\b", q)
     ) and not re.search(

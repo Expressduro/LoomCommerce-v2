@@ -23,7 +23,9 @@ def configure(folder):
 
 
 def event(stage, **fields):
-    if logger.handlers:
+    from core.config import evaluation_settings
+
+    if logger.handlers and evaluation_settings.get() is None:
         logger.info(
             json.dumps(
                 {"ts": round(time.time(), 3), "turn": trace.get(), "stage": stage, **fields},

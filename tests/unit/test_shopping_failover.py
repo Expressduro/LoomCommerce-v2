@@ -53,3 +53,86 @@ async def test_outage_midstream_and_timeout(monkeypatch, partial):
         ).provider == "local-fallback"
     finally:
         advice_router.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_full_planner_failover_after_old_deadline(monkeypatch):
+    from core.agent_harness import plan_turn_with_llm
+    from gateway.interface import LLMResponse, LLMToolCall
+
+    for attr in ("gemini_api_key", "openrouter_api_key", "groq_api_key"):
+        monkeypatch.setattr(get_settings(), attr, "synthetic")
+    advice_router.cache_clear()
+    router = advice_router(guidance_key())
+    calls = []
+
+    async def slow(req):
+        calls.append("gemini")
+        await asyncio.sleep(10)
+        pytest.fail("primary timeout did not fire")
+
+    async def limited(req):
+        calls.append("openrouter")
+        await asyncio.sleep(0.9)
+        raise ProviderRateLimitError("openrouter", 402, "billing")
+
+    async def backup(req):
+        calls.append("groq")
+        return LLMResponse(
+            content="",
+            provider="groq",
+            model="fixture",
+            tool_calls=[
+                LLMToolCall(
+                    id="1",
+                    name="plan_shopping_action",
+                    arguments={
+                        "action": "compare_shortlist",
+                        "item_index": 0,
+                        "product_query": "",
+                        "reason": "compare",
+                    },
+                )
+            ],
+        )
+
+    for provider, fn in zip(router.providers, [slow, limited, backup], strict=True):
+        monkeypatch.setattr(provider, "complete", fn)
+    try:
+        for _ in range(2):
+            plan = await plan_turn_with_llm(
+                "which bag should I get", {"shortlisted_ids": [101, 102]}, None, "unit"
+            )
+            assert plan.kind == "compare"
+        assert calls == ["gemini", "openrouter", "groq", "groq"]
+    finally:
+        advice_router.cache_clear()
+
+
+@pytest.mark.parametrize("daily", [True, False])
+def test_gemini_quota_cooldown(daily):
+    import time
+
+    import httpx
+
+    from gateway.providers.gemini import GeminiProvider
+    from gateway.router import ModelGatewayRouter
+
+    provider = GeminiProvider()
+    router = ModelGatewayRouter([provider])
+    limit = "GenerateRequestsPerDayPerProject" if daily else "GenerateRequestsPerMinute"
+    reply = httpx.Response(
+        429,
+        json={"error": {"details": [{"violations": [{"quotaId": limit}]}, {"retryDelay": "120s"}]}},
+    )
+    with pytest.raises(ProviderRateLimitError) as exc:
+        provider._check(reply)
+    router._pause("gemini", exc.value)
+    assert router._is_circuit_open("gemini")
+    if daily:
+        assert "gemini" not in router.state.cooldown
+        router.state.day = "2000-01-01"
+    else:
+        assert router.state.cooldown["gemini"] > time.monotonic() + 115
+        router.state.cooldown["gemini"] = 0
+    assert not router._is_circuit_open("gemini")

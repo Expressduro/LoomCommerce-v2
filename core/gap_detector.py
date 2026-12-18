@@ -62,6 +62,8 @@ def detect_inline_gaps(
         return outcome("explicit_inability", reason, 0.95)
     if any(t.get("status") == "error" for t in tool_results):
         return outcome("tool_failure", "TRANSIENT", 0.85)
+    if reason == "KNOWLEDGE_MISSING" and reported_gap.get("signal_type") == "missing_specification":
+        return outcome("missing_specification", reason, 0.95)
     if approved_answer and not grounding_failed:
         return []
     if any(t.get("tool") == "check_policy" and t.get("status") == "empty" for t in tool_results):

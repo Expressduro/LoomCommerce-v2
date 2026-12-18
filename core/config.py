@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -252,12 +253,19 @@ class Settings(BaseSettings):
         return _load_or_create_jwt_secret(self.data_dir)
 
 
-@lru_cache(maxsize=1)
+evaluation_settings: ContextVar[Settings | None] = ContextVar("evaluation_settings", default=None)
+
+
 def get_settings() -> Settings:
+    return evaluation_settings.get() or _default_settings()
+
+
+@lru_cache(maxsize=1)
+def _default_settings() -> Settings:
     settings = Settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return settings
 
 
 def reset_settings_cache() -> None:
-    get_settings.cache_clear()
+    _default_settings.cache_clear()

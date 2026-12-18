@@ -21,6 +21,7 @@ class AuthUser:
     tenant_id: str
     email: str
     role: str
+    totp_enabled: bool = False
 
 
 async def rate_limit_guard(conn: HTTPConnection) -> None:
@@ -45,7 +46,13 @@ async def get_current_user(
         row = await browser_user(conn, session)
         if not get_rate_limiter().allow(f"user:{row.tenant_id}:{row.id}", limit_per_minute=180):
             raise HTTPException(429, "Session rate limit exceeded")
-        return AuthUser(id=row.id, tenant_id=row.tenant_id, email=row.email, role=row.role)
+        return AuthUser(
+            id=row.id,
+            tenant_id=row.tenant_id,
+            email=row.email,
+            role=row.role,
+            totp_enabled=row.totp_enabled,
+        )
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
     token = authorization.split(" ", 1)[1].strip()
@@ -73,7 +80,13 @@ async def get_current_user(
     if not get_rate_limiter().allow(f"user:{user.tenant_id}:{user.id}", limit_per_minute=180):
         raise HTTPException(status_code=429, detail="Session rate limit exceeded")
 
-    return AuthUser(id=user.id, tenant_id=user.tenant_id, email=user.email, role=user.role)
+    return AuthUser(
+        id=user.id,
+        tenant_id=user.tenant_id,
+        email=user.email,
+        role=user.role,
+        totp_enabled=user.totp_enabled,
+    )
 
 
 async def require_customer(user: AuthUser = Depends(get_current_user)) -> AuthUser:

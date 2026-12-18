@@ -1,6 +1,6 @@
 # LoomCommerce v2 — Self-Learning Voice & Chat Commerce Agent
 
-A self-learning commerce prototype with a shopper storefront, a staff review console and a shared chat and voice agent. See the [portal and demo guide](docs/portal-guide.md) for authentication, testing and rollout limits.
+A self-learning commerce prototype with a shopper storefront, a staff review console and a shared chat and voice agent. See the [portal and demo guide](docs/portal-guide.md) for authentication, testing and rollout limits. See [Teaching a search strategy](docs/search-strategies.md) for the review form, transfer tests and evaluation limits.
 
 ## Local demonstration on Windows
 

@@ -32,6 +32,8 @@ if ($busy.Count) {
 $target="data/isolated-demo-3460"
 $env:NEXT_PUBLIC_API_URL='http://localhost:8460'
 $env:NEXT_TELEMETRY_DISABLED='1'
+New-Item -ItemType Directory -Force -Path "$target/apps"|Out-Null
+Copy-Item "apps/shared" "$target/apps/" -Recurse -Force
 foreach($app in 'web','admin'){
  $path="$target/apps/$app"
  New-Item -ItemType Directory -Force -Path $path | Out-Null

@@ -1,4 +1,5 @@
 "use client";
+import { Portal } from "../../../shared/Portal";
 
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -715,15 +716,7 @@ export default function CustomerConciergePage() {
 
   if (!token || !user) {
     return (
-      <main id="main-content" className="access">
-        <section className="story">
-          <strong><i aria-hidden="true">L</i> LoomCommerce</strong>
-          <div><small>Storefront</small><h1>Find your<br/>next favourite.</h1><p>Compare styles, check stock and ask about store policies in your own words.</p></div>
-          <aside><small>Example conversation</small><div>Can I exchange these if the fit is off?</div><div>I’ll check the policy for this seller.</div></aside>
-        </section>
-        <section className="signin">
-        <div>
-          <nav><strong>Storefront</strong>{access && <a href={access.staff}>Staff console ↗</a>}</nav>
+      <Portal staff={false} destination={access?.staff}>
           <h2>{authMode === "login" ? "Welcome back" : "Create an account"}</h2>
           {access?.demo && !access.auth0 && <p className="sample">Local demo · Sample credentials are prefilled</p>}
           {access?.sso && <a className="sso" href={API_URL+"/api/v1/auth/oidc/start?portal=shopper"}>{access.auth0 ? "Continue with Google" : "Continue with single sign-on →"}</a>}
@@ -793,8 +786,7 @@ export default function CustomerConciergePage() {
               {authMode === "login" ? "Create a shopper account" : "Already have an account? Sign in"}
             </button>
           </div>
-        </div></section>
-      </main>
+      </Portal>
     );
   }
 

@@ -103,7 +103,28 @@ class GeminiProvider(LLMProvider):
 
     def _check(self, resp):
         if resp.status_code in (402, 429) or resp.status_code >= 500:
-            raise ProviderRateLimitError(self.name, resp.status_code, "Gemini request unavailable")
+            error = ProviderRateLimitError(
+                self.name, resp.status_code, "Gemini request unavailable"
+            )
+            if resp.status_code == 429:
+                # Keep only machine-readable limits. Never retain provider error bodies.
+                try:
+                    error.retry_seconds = float(resp.headers.get("Retry-After", "0"))
+                except ValueError:
+                    pass
+                try:
+                    details = resp.json().get("error", {}).get("details", [])
+                    for detail in details:
+                        if any(
+                            "perday" in str(v.get("quotaId", "")).lower()
+                            for v in detail.get("violations", [])
+                        ):
+                            error.daily_limit = True
+                        delay = str(detail.get("retryDelay", "0s")).removesuffix("s")
+                        error.retry_seconds = max(error.retry_seconds, float(delay))
+                except (ValueError, TypeError, AttributeError, httpx.ResponseNotRead):
+                    pass
+            raise error
         resp.raise_for_status()
 
     async def complete(self, request: LLMRequest, model: str | None = None) -> LLMResponse:
@@ -173,6 +194,8 @@ class GeminiProvider(LLMProvider):
                 json=self._payload(request, chosen),
             ) as resp,
         ):
+            if resp.status_code == 429:
+                await resp.aread()
             self._check(resp)
             async for line in resp.aiter_lines():
                 if not line.startswith("data:") or line[5:].strip() in ("", "[DONE]"):

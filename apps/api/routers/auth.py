@@ -242,7 +242,13 @@ async def login(
 
 @router.get("/me")
 async def me(user: AuthUser = Depends(get_current_user)):
-    return {"id": user.id, "tenant_id": user.tenant_id, "email": user.email, "role": user.role}
+    return {
+        "id": user.id,
+        "tenant_id": user.tenant_id,
+        "email": user.email,
+        "role": user.role,
+        "totp_enabled": user.totp_enabled,
+    }
 
 
 async def require_recent_staff_login(session: AsyncSession, request: Request, user: AuthUser):
@@ -267,29 +273,93 @@ async def require_recent_staff_login(session: AsyncSession, request: Request, us
         )
 
 
+def setup_digest(request, user):
+    identity = request.cookies.get("loom_staff") or request.headers.get("Authorization", "")
+    return digest(f"enroll|{user.tenant_id}|{user.id}|{identity}")
+
+
+async def check_setup(session, request, user):
+    pending = await session.scalar(
+        select(BrowserGrant).where(
+            BrowserGrant.portal == "totp_setup",
+            BrowserGrant.user_id == user.id,
+            BrowserGrant.tenant_id == user.tenant_id,
+            BrowserGrant.digest == setup_digest(request, user),
+            BrowserGrant.expires > int(time.time()),
+        )
+    )
+    if not pending:
+        raise HTTPException(
+            403, "Setup expired. Open MFA setup again and scan the current QR code."
+        )
+    await session.delete(pending)
+
+
 @router.post("/totp/setup")
 async def totp_setup(
     request: Request,
+    response: Response,
     user: AuthUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ):
     if user.role not in ("admin", "reviewer"):
         raise HTTPException(status_code=403, detail="TOTP MFA is for admin/reviewer accounts")
-    row = (await session.execute(select(User).where(User.id == user.id))).scalar_one()
+    from urllib.parse import quote
+
+    response.headers["Cache-Control"] = "no-store"
+    check_attempts(request, "totp_setup")
+    row = (
+        await session.execute(
+            select(User)
+            .where(User.id == user.id, User.tenant_id == user.tenant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     if get_settings().preview_auth0:
         await require_recent_staff_login(session, request, user)
     if row.totp_enabled:
         raise HTTPException(409, "Two-factor authentication is already enabled")
-    secret = generate_totp_secret()
-    row.totp_secret = secret
-    row.totp_enabled = False
+    # Bind pending setup to the same authenticated session. Reopening the
+    # panel cannot invalidate the QR code while the user is pairing a device.
+    key = setup_digest(request, user)
+    pending = await session.scalar(
+        select(BrowserGrant).where(
+            BrowserGrant.portal == "totp_setup",
+            BrowserGrant.user_id == user.id,
+            BrowserGrant.tenant_id == user.tenant_id,
+            BrowserGrant.digest == key,
+            BrowserGrant.expires > int(time.time()),
+        )
+    )
+    if not pending or not row.totp_secret:
+        await session.execute(
+            delete(BrowserGrant).where(
+                BrowserGrant.portal == "totp_setup",
+                BrowserGrant.user_id == user.id,
+                BrowserGrant.tenant_id == user.tenant_id,
+            )
+        )
+        row.totp_secret = generate_totp_secret()
+        session.add(
+            BrowserGrant(
+                digest=key,
+                portal="totp_setup",
+                user_id=user.id,
+                tenant_id=user.tenant_id,
+                expires=int(time.time()) + 300,
+            )
+        )
+    secret = row.totp_secret
     await session.commit()
-    otpauth = f"otpauth://totp/LoomCommerce:{user.email}?secret={secret}&issuer=LoomCommerce"
+    label = "Staff" if user.email.endswith("@sso.invalid") else user.email
+    otpauth = f"otpauth://totp/LoomCommerce:{quote(label, safe='')}?secret={secret}&issuer=LoomCommerce&algorithm=SHA1&digits=6&period=30"
     return {"secret": secret, "otpauth_url": otpauth}
 
 
 @router.post("/totp/verify")
 async def totp_verify(
+    request: Request,
     body: TotpVerifyRequest,
     user: AuthUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
@@ -297,8 +367,12 @@ async def totp_verify(
     if get_settings().preview_auth0:
         raise HTTPException(403, "Use staff password enrollment")
     row = (await session.execute(select(User).where(User.id == user.id))).scalar_one()
+    check_attempts(request, "verify_setup")
+    if row.totp_enabled or user.role not in ("admin", "reviewer"):
+        raise HTTPException(403, "Staff setup required")
     if not row.totp_secret or not verify_totp(row.totp_secret, body.code):
         raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    await check_setup(session, request, user)
     row.totp_enabled = True
     await session.commit()
     return {"totp_enabled": True}
@@ -314,7 +388,10 @@ async def finish_staff(session, request, response, user, code):
     from sqlalchemy.exc import IntegrityError
 
     if not user.totp_enabled or not user.totp_secret or not verify_totp(user.totp_secret, code):
-        raise HTTPException(401, "Check your email, password and authenticator code")
+        raise HTTPException(
+            401,
+            "Check your email, password and authenticator code. Use the latest LoomCommerce code and automatic time on your phone.",
+        )
     # Reject replay of a code even across simultaneous sign-ins.
     nonce = digest(f"staff-code|{user.id}|{user.totp_secret}|{code.strip()}")
     await session.execute(
@@ -421,6 +498,7 @@ async def enroll(
         raise HTTPException(400, "Check the verified staff email and authenticator code")
     if len(body.password.strip()) < 15:
         raise HTTPException(422, "Choose a password with at least 15 characters")
+    await check_setup(session, request, user)
     row.password_hash = staff_prefix() + await asyncio.to_thread(hash_password, body.password)
     row.totp_enabled = True
     await session.execute(

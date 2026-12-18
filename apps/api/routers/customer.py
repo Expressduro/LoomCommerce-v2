@@ -294,6 +294,14 @@ async def chat_stream(
             raise HTTPException(status_code=404, detail="Conversation not found")
 
     if body.selected_product_id is not None:
+        # On restart, restore only unexpired cards from this owner's conversation
+        # before validating the selected ID (the orchestrator runs afterwards).
+        if body.conversation_id is not None and (existing.session_state or {}).get(
+            "recent_listings"
+        ):
+            from providers.catalog.firecrawl_adapter import restore_listings
+
+            restore_listings(user.tenant_id, existing.session_state["recent_listings"])
         if not await catalog_for(session).get_product(user.tenant_id, body.selected_product_id):
             raise HTTPException(status_code=400, detail="Invalid selected product")
 

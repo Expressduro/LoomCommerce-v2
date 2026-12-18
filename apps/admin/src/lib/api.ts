@@ -21,7 +21,7 @@ export async function adminFetch<T>(
   if (!res.ok) {
     if (token && res.status === 401) window.location.reload();
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `HTTP ${res.status}`);
+    throw new Error(Array.isArray(err.detail) ? err.detail.map((x:any)=>x.msg).join(' ') : err.detail || `HTTP ${res.status}`);
   }
   return res.json();
 }

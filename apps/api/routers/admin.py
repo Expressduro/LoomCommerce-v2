@@ -34,7 +34,9 @@ from core.db.models import (
 )
 from core.db.session import get_db
 from core.guardrails import redact_pii
+from core.item_features import overview
 from core.prompts.assembler import load_core_prompt
+from core.search_rules import SearchRule
 from learning.drafting import build_ai_draft_for_cluster
 from learning.extraction import LiveValuePolicyError
 from learning.hygiene import find_promotion_candidates, run_compaction_job, run_staleness_sweeper
@@ -60,6 +62,7 @@ class ResearchPolicyRequest(BaseModel):
 
 
 class ResolveClusterRequest(BaseModel):
+    search_rule: SearchRule | None = None
     answer_text: str = Field(min_length=5, max_length=1200)
     lesson_type: str = Field(
         default="policy", pattern=r"^(policy|behavior_rule|example|not_teachable)$"
@@ -218,6 +221,11 @@ async def get_cluster_detail(
         "cluster": {
             "context": history,
             "product_name": product_name,
+            "product_overview": bool(
+                cl.product_id
+                and cl.cause_class == "KNOWLEDGE_MISSING"
+                and overview(cl.representative_question) is not None
+            ),
             "id": cl.id,
             "representative_question": cl.representative_question,
             "cause_class": cl.cause_class,
@@ -269,6 +277,44 @@ async def research_cluster_policy(
     return draft_info
 
 
+@router.post("/clusters/{cluster_id}/suggest-rule")
+async def suggest_rule(
+    cluster_id: int,
+    body: ResolveClusterRequest,
+    user: AuthUser = Depends(require_admin_write),
+    session: AsyncSession = Depends(get_db),
+):
+    from learning.rule_draft import suggest
+
+    cl = await session.scalar(
+        select(GapCluster).where(
+            GapCluster.id == cluster_id,
+            GapCluster.tenant_id == user.tenant_id,
+            GapCluster.status == "open",
+            GapCluster.cause_class.in_(["TRANSIENT", "SEARCH_MISS"]),
+        )
+    )
+    if cl is None:
+        raise HTTPException(404, "No open search miss.")
+    subject = cl.representative_question
+    if cl.cause_class == "TRANSIENT":
+        if not body.search_subject.strip() or not await session.scalar(
+            select(GapEvent.id).where(
+                GapEvent.tenant_id == user.tenant_id,
+                GapEvent.cluster_id == cl.id,
+                GapEvent.signal_type == "empty_search",
+            )
+        ):
+            raise HTTPException(422, "Provide the original unsuccessful search.")
+        subject = body.search_subject.strip()
+    rule = await suggest(subject, body.answer_text, user.tenant_id)
+    if rule is None:
+        raise HTTPException(
+            422, "Could not verify a draft. Enter the condition and action manually."
+        )
+    return rule
+
+
 @router.post("/clusters/{cluster_id}/resolve")
 async def resolve_cluster(
     cluster_id: int,
@@ -306,6 +352,22 @@ async def resolve_cluster(
         "ASR_ERROR",
     }:
         raise HTTPException(422, "This issue cannot be published as shopping knowledge.")
+
+    if (
+        cl.cause_class == "KNOWLEDGE_MISSING"
+        and cl.product_id
+        and overview(cl.representative_question) is not None
+        and body.lesson_type != "not_teachable"
+    ):
+        if (
+            body.lesson_type != "policy"
+            or body.scope_level != "product"
+            or body.product_id not in (None, cl.product_id)
+        ):
+            raise HTTPException(422, "Review these features only for the selected product.")
+        scope_tags = {"product_id": cl.product_id, "item_overview": True}
+    if body.search_rule and cl.cause_class not in {"SEARCH_MISS", "TRANSIENT"}:
+        raise HTTPException(422, "Strategies require a reviewed search miss.")
     if cl.cause_class in REPLY_ONLY:
         import re
 
@@ -362,6 +424,15 @@ async def resolve_cluster(
                 "search_help": True,
                 "search_subject": constrained(*parse(subject)),
             }
+            if body.search_rule:
+                if not body.search_rule.match(subject):
+                    raise HTTPException(422, "The condition must match the original search.")
+                scope_tags = {
+                    "search_rule": body.search_rule.model_dump(),
+                    "search_subject": subject,
+                }
+                body.lesson_type = "behavior_rule"
+                body.trigger_description = None
             body.extra_aliases = []
 
     if body.lesson_type != "not_teachable" and cl.cause_class != "TOOL_MISSING":
@@ -1050,6 +1121,8 @@ async def update_product_inventory(
     user: AuthUser = Depends(require_admin_write),
     session: AsyncSession = Depends(get_db),
 ):
+    if product_id <= 0 or product_id > 2_147_483_647:
+        raise HTTPException(status_code=404, detail="Product not found")
     prod = (
         await session.execute(
             select(Product).where(Product.id == product_id, Product.tenant_id == user.tenant_id)

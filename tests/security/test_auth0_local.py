@@ -89,6 +89,9 @@ async def test_verified_google_boundary(isolated_db, monkeypatch):
             assert (await c.post(url + "totp/setup", headers=staff)).status_code == 403
         setup = await c.post(url + "totp/setup", headers=staff)
         secret = setup.json()["secret"]
+        assert setup.headers["cache-control"] == "no-store"
+        assert (await c.post(url + "totp/setup", headers=staff)).json()["secret"] == secret
+        assert not (await c.get(url + "me", headers=staff)).json()["totp_enabled"]
         form["code"] = compute_totp(secret)
         assert (
             await c.post(
@@ -97,6 +100,8 @@ async def test_verified_google_boundary(isolated_db, monkeypatch):
         ).status_code == 400
         enrolled = await c.post(url + "staff/enroll", json=form, headers=staff)
         assert enrolled.is_success, enrolled.text
+        assert (await c.get(url + "me", headers=staff)).json()["totp_enabled"]
+        assert (await c.post(url + "totp/setup", headers=staff)).status_code == 409
         assert (await c.post(url + "logout", headers=staff)).is_success
         login = dict(
             tenant_id="demo-store",

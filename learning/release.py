@@ -60,6 +60,14 @@ async def _eligible(session, tenant_id, knowledge_entry, replace_entry_id=None):
     if not latest_run or not latest_run.passed:
         raise ValueError("Release blocked: candidate entry has not passed all 6 eval gates.")
 
+    from learning.gates import _load_golden_sample
+
+    replay = (latest_run.scores or {}).get("golden_cases", [])
+    if [r["id"] for r in replay] != [r["id"] for r in _load_golden_sample()] or any(
+        r["before"] and not r["after"] for r in replay
+    ):
+        raise ValueError("Preview this candidate again with the full regression suite.")
+
     # Check high-risk second-approver rule (Section 7.4 & 10.2)
     res = (
         await session.execute(
