@@ -18,7 +18,6 @@ def build_generated_cases(
     extra_aliases: list[str] | None = None,
     alternate_products: list[Product] | None = None,
 ) -> list[dict[str, Any]]:
-    q_lower = representative_question.casefold()
     seller = scope.get("seller") or ""
     category = scope.get("category") or ""
 
@@ -28,57 +27,23 @@ def build_generated_cases(
             paraphrases.append(alias.strip())
 
     approved_triggers = list(paraphrases)
-    # Topic-aware multilingual & typo paraphrases (8-12 total)
-    if any(k in q_lower for k in ("exchang", "badal", "chota", "swap", "pickup", "fit")):
-        paraphrases.extend(
-            [
-                "If the size doesn't fit, can I exchange it?",
-                "Who pays for exchange pickup?",
-                "Shoe chota nikla toh badal sakte hain? Extra paisa lagega?",
-                "Can I swap this pair for another UK size?",
-                "Agar size tight ho toh exchange ho jayega kya?",
-                "Is exchange pick up free or chargeable?",
-                "Exchnge possible if wrong size arrives?",
-                "Size issue aaya toh return/exchange ka kya rule hai?",
-            ]
-        )
-    elif any(k in q_lower for k in ("return", "refund", "wapas")):
-        paraphrases.extend(
-            [
-                "Can I return this product and get a refund?",
-                "Isko wapas kar sakte hain kya?",
-                "What is the return window and refund policy?",
-                "Return policy kya hai aur paise wapas milenge?",
-                "Are worn items eligible for return?",
-                "Refund kitne din mein milta hai?",
-                "Retrun possible if I don't like it?",
-            ]
-        )
-    elif any(k in q_lower for k in ("gift", "wrap", "present")):
-        paraphrases.extend(
-            [
-                "Could you gift wrap this order?",
-                "Is gift packing available for a birthday present?",
-                "Gift wrap karwa sakte hain kya?",
-                "Do you offer present wrapping at checkout?",
-                "Can this item be sent in gift packaging?",
-                "Gif wrap option hai kya?",
-                "Gift wrapping mil jayegi iske saath?",
-            ]
-        )
-    else:
-        paraphrases.extend(
-            [
-                f"Could you clarify: {representative_question}",
-                f"What is your policy regarding {representative_question.rstrip('?')}?",
-                f"Isky baare mein policy batayein: {representative_question}",
-                f"Please explain {representative_question.rstrip('?')}",
-                f"Does this apply here: {representative_question}",
-                f"Tell me the rule for {representative_question.rstrip('?')}",
-                f"Quick question on {representative_question.rstrip('?')}",
-            ]
-        )
+    # Wording transformations preserve the subject. Independent held-out cases live in tests.
+    import re
 
+    stem = re.sub(
+        r"^(?:please |could you |can you |do you )", "", representative_question.strip(), flags=re.I
+    ).rstrip("?!.")
+    paraphrases.extend(
+        [
+            f"Please clarify {stem}?",
+            f"I wanted to ask, {stem}?",
+            f"One question about this item, {stem}?",
+            f"{stem} please?",
+            f"Could you explain whether {stem}?",
+            f"Just checking, {stem}?",
+            f"{stem} — can you confirm?",
+        ]
+    )
     # Deduplicate and keep 8-12 paraphrases
     dedup_para = list(dict.fromkeys(paraphrases))[:10]
 
@@ -108,9 +73,7 @@ def build_generated_cases(
 
     # Voice-style ASR inputs (lowercase, no punctuation, filler words, slight ASR slips)
     voice_q = (
-        "uh yeah so if the shoe size is small can i exchange it and who pays pickup"
-        if "exchang" in q_lower or "badal" in q_lower
-        else f"uh hi quick question {representative_question.lower().rstrip('?')} please"
+        "uh hi " + re.sub(r"[^\w\s]", " ", representative_question.casefold()).strip() + " please"
     )
     cases.append(
         {
@@ -262,6 +225,33 @@ def build_generated_cases(
         }
     )
 
+    if scope.get("item_overview"):
+        cases = [c for c in cases if c["suite"] != "lesson_paraphrase"]
+        for text, channel in [
+            (representative_question, "chat"),
+            ("List its key features", "voice"),
+            ("What are its specifications?", "chat"),
+            ("Tell me about this product", "chat"),
+        ]:
+            cases.append(
+                dict(
+                    suite="lesson_paraphrase",
+                    input_payload=dict(question=text, channel=channel),
+                    assertions={"must_apply_lesson": True},
+                    tags={"kind": "feature_transfer", "critical": True},
+                )
+            )
+        for text in ("What is its price?", "What is the return policy?", "Can you order this?"):
+            cases.append(
+                dict(
+                    suite="negative_control",
+                    input_payload=dict(
+                        question=text, channel="chat", product_id=scope["product_id"]
+                    ),
+                    assertions={"must_not_apply_lesson": True},
+                    tags={"kind": "different_intent", "critical": True},
+                )
+            )
     if scope.get("response_only"):
         # Test only human-approved triggers, plus punctuation and speech casing.
         # A different or extended request must never receive this answer.
@@ -291,6 +281,57 @@ def build_generated_cases(
                     input_payload=dict(question=other, channel="chat"),
                     assertions={"must_not_apply_lesson": True},
                     tags={"kind": "unrelated_request", "critical": True},
+                )
+            )
+    if scope.get("search_rule"):
+        from core.search_rules import SearchRule
+
+        rule = SearchRule.model_validate(scope["search_rule"])
+        cases = [c for c in cases if c["suite"] != "lesson_paraphrase"]
+        for product in rule.products:
+            if rule.values:
+                conditions = rule.values
+            else:
+                conditions = [f"{v:g} {rule.unit}" for v in (rule.minimum, rule.maximum)]
+                if rule.unit in ("years", "year", "yrs"):
+                    conditions = [f"age {v:g}" for v in (rule.minimum, rule.maximum)]
+            for cond in conditions:
+                cases.append(
+                    dict(
+                        suite="lesson_paraphrase",
+                        input_payload={"question": f"Find {product} for {cond}", "channel": "chat"},
+                        assertions={"must_apply_lesson": True},
+                        tags={"critical": True, "kind": "transfer"},
+                    )
+                )
+        outside = [f"Show {p}" for p in rule.products]
+        if not rule.values:
+            for n in (rule.minimum - 1, rule.maximum + 1):
+                if n >= 0:
+                    context = (
+                        f"age {n:g}"
+                        if rule.unit.lower() in ("years", "year", "yrs")
+                        else f"{n:g} {rule.unit}"
+                    )
+                    outside.append(f"Find {rule.products[0]} for {context}")
+        from core.intent import SHOP
+
+        original = (
+            representative_question
+            if SHOP.search(representative_question)
+            else f"Find {representative_question}"
+        )
+        for q in [original, *outside]:
+            positive = q == original
+            cases.append(
+                dict(
+                    suite="lesson_paraphrase" if positive else "negative_control",
+                    input_payload={"question": q, "channel": "chat"},
+                    assertions={"must_apply_lesson": positive},
+                    tags={
+                        "critical": True,
+                        "kind": "original" if positive else "outside_condition",
+                    },
                 )
             )
     return cases
