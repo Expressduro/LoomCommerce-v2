@@ -420,7 +420,22 @@ class RetailerCatalog(ProductProvider):
 retailer = RetailerCatalog()
 
 
+class ReplayCatalog(MockCatalogProvider):
+    """Independent search entry point for deterministic release runs."""
+
+    _fixture_search = MockCatalogProvider.search
+
+    async def search(self, tenant_id, query, filters):
+        if self.session.info.get("simulate_empty_listing"):
+            return []
+        return await self._fixture_search(tenant_id, query, filters)
+
+
 def catalog_for(session):
+    from core.config import evaluation_settings
+
+    if evaluation_settings.get() is not None:
+        return ReplayCatalog(session)
     cfg = get_settings()
     if cfg.sample_catalog:
         return MockCatalogProvider(session)
