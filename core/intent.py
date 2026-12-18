@@ -494,7 +494,9 @@ async def decide(text, state, selected, session_id):
                 )
             if position is not None and plan.kind in {"item", "policy"}:
                 return Decision(plan.kind, position=position)
-            return plan
+            if plan.kind != "clarify" or not SHOP.match(q):
+                return plan
+        # Give explicit searches the local parser when the live planner abstains.
         # Never pass a failed planner turn through a second, context-free model.
         session_id = None
 

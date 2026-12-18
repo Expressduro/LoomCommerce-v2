@@ -1245,3 +1245,39 @@ async def test_web_bigint_check_answer_and_multi_turn_teen_behavior_transfer(
         )
         assert "adjustable" not in seen_queries[-1]
         assert "Suitability" not in t3["reply"]
+
+
+@pytest.mark.asyncio
+async def test_explicit_search_survives_planner_clarification(isolated_db, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from core import agent_harness
+    from core.intent import CLARIFY
+    from providers.catalog.mock_catalog import MockCatalogProvider
+
+    catalog = AsyncMock(return_value=[])
+    monkeypatch.setattr(agent_harness, "_has_live_planner_key", lambda: True)
+    monkeypatch.setattr(agent_harness, "plan_turn_with_llm", AsyncMock(return_value=CLARIFY))
+    monkeypatch.setattr(MockCatalogProvider, "search", catalog)
+
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        customer = await _login(client, "priya@loom.demo", "shopper-demo-pass-2026")
+        staff = await _login(client, "admin@loom.demo", "admin-demo-pass-2026")
+        reply = await _send_chat(
+            client, customer, "Find a camera backpack for weekend photography under ₹3,500."
+        )
+        assert catalog.await_count == 1
+        _, query, filters = catalog.await_args.args
+        assert parse(query) == ("camera backpack weekend photography", None, 3499, "")
+        assert filters.max_price_inr == 3499
+        assert "couldn't find" in reply["reply"].casefold()
+        queue = await client.get(
+            "/api/admin/v1/clusters", headers={"Authorization": f"Bearer {staff}"}
+        )
+        assert [row["cause_class"] for row in queue.json()["clusters"]] == ["SEARCH_MISS"]
+
+        vague = await _send_chat(client, customer, "Find something for me.")
+        assert "Which item" in vague["reply"]
+        assert catalog.await_count == 1
